@@ -1,7 +1,7 @@
 {
  "method": "td_afterstate",
- "W": 10,
- "H": 20,
+ "N": 10,
+ "M": 20,
  "steps": 10000000,
  "episodes": 411417,
  "boards": 6458100,

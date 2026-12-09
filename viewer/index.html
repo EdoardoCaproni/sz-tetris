@@ -293,7 +293,7 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
       <div class="card wide">
         <h3>Summary</h3>
         <div class="tscroll"><table class="t" id="summary"></table></div>
-        <p class="note">Expected rows cleared from the empty board, mean over seeds (in brackets: % of the optimum). 6×H: exact; 10×20: Monte Carlo, 2,000 games per seed (rules of thumb: 100,000 games); tabular methods on 10×20: a hash table of the boards met.</p>
+        <p class="note">Expected rows cleared from the empty board, mean over seeds (in brackets: % of the optimum). 6×M: exact; 10×20: Monte Carlo, 2,000 games per seed (rules of thumb: 100,000 games); tabular methods on 10×20: a hash table of the boards met.</p>
       </div>
     </div>
   </section>
@@ -304,7 +304,7 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
       <div>
         <h3>The game as a Markov decision problem</h3>
         <div class="math">state        x_t = (b_t, p_t)   board, piece
-input        u_t = placement    2W − 3 choices
+input        u_t = placement    2N − 3 choices, N columns
 dynamics     b_{t+1} = f(b_t, p_t, u_t)
              drop straight down, clear full rows
 uncertainty  p_{t+1} = S or Z, prob. 1/2 each
@@ -316,12 +316,12 @@ objective    max E[ Σ_t r_t ], no discount</div>
         <div class="math">W(b)   = ½ Σ_p max_u [ r(b,p,u) + W(f(b,p,u)) ]
 W(game over) = 0
 V(b,p) = max_u [ r(b,p,u) + W(f(b,p,u)) ]</div>
-        <p>Total reward with a termination state: value iteration converges if every policy ends with probability 1. Rather than relying on the theorem that alternating S and Z pieces always lose on width 2n with n odd, the code checks it on each board: the largest set of boards where some placement always avoids game over and stays in the set is empty.</p>
+        <p>Total reward with a termination state: value iteration converges if every policy ends with probability 1. Rather than relying on the theorem that alternating S and Z pieces always lose when the width is twice an odd number, the code checks it on each board: the largest set of boards where some placement always avoids game over and stays in the set is empty.</p>
       </div>
       <div>
         <h3>Methods</h3>
         <div class="tscroll"><table class="t wraps" id="methods-table"></table></div>
-        <p style="margin-top:10px">Features for the linear methods (Bertsekas and Tsitsiklis): the column heights, the differences of neighbouring heights, the maximum height, the number of holes and a constant, heights and holes divided by H. Not implemented, cited only: the cross-entropy method, the usual strong baseline on Tetris (Szita and Lőrincz, 2006), and deep Q-networks.</p>
+        <p style="margin-top:10px">Features for the linear methods (Bertsekas and Tsitsiklis): the column heights, the differences of neighbouring heights, the maximum height, the number of holes and a constant, heights and holes divided by the number of rows M. Not implemented, cited only: the cross-entropy method, the usual strong baseline on Tetris (Szita and Lőrincz, 2006), and deep Q-networks.</p>
       </div>
     </div>
   </section>
@@ -347,7 +347,7 @@ const BOARDS = ['6x4', '6x5', '6x6', '10x20'];
 const SMALL = ['6x4', '6x5', '6x6'];
 const TAB = ['mc', 'sarsa', 'q_learning', 'expected_sarsa', 'td_afterstate'];
 const LIN = ['td_linear', 'reinforce'];
-const M = {
+const METHODS = {
   optimal: { label: 'Optimal (value iteration)', group: 'Dynamic programming', boards: SMALL },
   random: { label: 'Random placement', group: 'Rules of thumb', boards: BOARDS },
   greedy: { label: 'Greedy: most rows now', group: 'Rules of thumb', boards: BOARDS },
@@ -363,7 +363,7 @@ const M = {
 const TEXT = {
   optimal: ['Value iteration on the afterstates, then the placement that maximises r + W*(b′).', 'W(b) ← ½ Σ_p max_u [r + W(b′)]'],
   greedy: ['The greedy policy of the DP lectures: the immediate reward only. It clears a row when it can and otherwise places at random (avoiding a placement that ends the game).', 'u = argmax_u r(b,p,u)'],
-  random: ['Every placement with the same probability.', 'π(u | b,p) = 1 / (2W − 3)'],
+  random: ['Every placement with the same probability.', 'π(u | b,p) = 1 / (2N − 3)'],
   heuristic: ['One-step look-ahead with a hand-made estimate J̃ of the rows still to come: penalties for holes, for steps between columns and for height, with weights fixed in advance (not tuned). Greedy is the same rule with J̃ = 0, linear TD learns the weights, value iteration computes J* exactly.', 'u = argmax_u [ r + J̃(b′) ],   J̃(b) = C − (holes + ½ Σ|h_c − h_c+1| + 0.1 Σ h_c)'],
   mc: ['On-policy Monte Carlo control: ε-greedy episodes, Q = average of the returns that followed each (state, placement).', 'Q(S,A) ← Q + (G − Q) / N(S,A)'],
   sarsa: ['On-policy TD control: the target uses the placement actually chosen next.', 'Q(S,A) ← Q + α [R + Q(S′,A′) − Q(S,A)]'],
@@ -412,14 +412,14 @@ function showLoading(msg) {
 
 /* A policy can be played on a board if it was trained (or exists) there. */
 function available(m, b) {
-  if (!M[m].boards.includes(b)) return false;
+  if (!METHODS[m].boards.includes(b)) return false;
   if (m === 'optimal' || m === 'greedy' || m === 'random') return true;
   if (m === 'heuristic') return !!(R.heuristic && R.heuristic[b]);
   return !!(R.shown && R.shown[b] && R.shown[b][m]);
 }
 
 // --------------------------------------------------------------- headline numbers
-function dpRow(b) { const H = +b.split('x')[1]; return (R.dp || []).find((r) => r.H === H && r.W === 6); }
+function dpRow(b) { const M = +b.split('x')[1]; return (R.dp || []).find((r) => r.M === M && r.N === 6); }
 function headline(m, b) {
   if (m === 'heuristic') return R.heuristic && R.heuristic[b] ? R.heuristic[b].value : null;
   if (SMALL.includes(b)) {
@@ -445,12 +445,12 @@ let anim = null;          // current animation
 let hoverA = -1;
 let tally = { n: 0, sum: 0, sum2: 0, key: '' };
 
-function geometry(b) { const [W, H] = b.split('x').map(Number); return { W, H, pl: E.placements(W), full: (1 << W) - 1 }; }
+function geometry(b) { const [N, M] = b.split('x').map(Number); return { N, M, pl: E.placements(N), full: (1 << N) - 1 }; }
 
 function newGame(seed) {
   const g = geometry(S.board);
   G = Object.assign(g, {
-    seed, rows: new Array(g.H).fill(0), colors: Array.from({ length: g.H }, () => new Array(g.W).fill(0)),
+    seed, rows: new Array(g.M).fill(0), colors: Array.from({ length: g.M }, () => new Array(g.N).fill(0)),
     pieceRng: E.mulberry32(seed), policyRng: E.mulberry32((seed ^ 0x9e3779b9) >>> 0),
     score: 0, pieces: 0, phase: 'after', p: -1, dec: null, last: null, over: false
   });
@@ -461,9 +461,9 @@ function newGame(seed) {
 /* What a policy sees: the board, the piece, every placement's afterstate. */
 function ctxFor(g, rows, p, rng) {
   const t = TABLES[S.board] || null;
-  const after = E.afterstates(rows, g.W, g.H, g.pl, p);
-  const idx = t ? t.index(E.key(rows, g.W)) : -1;
-  return { rows, W: g.W, H: g.H, p, pl: g.pl, after, idx, table: t, rng };
+  const after = E.afterstates(rows, g.N, g.M, g.pl, p);
+  const idx = t ? t.index(E.key(rows, g.N)) : -1;
+  return { rows, N: g.N, M: g.M, p, pl: g.pl, after, idx, table: t, rng };
 }
 
 function choose(ctx) {
@@ -488,7 +488,7 @@ function decide(ctx) {
 function boardValue(rows) {
   const t = TABLES[S.board];
   if (!t) return null;
-  const i = t.index(E.key(rows, G.W));
+  const i = t.index(E.key(rows, G.N));
   return i >= 0 ? t.wstar[i] : null;
 }
 
@@ -502,9 +502,9 @@ function advance(animate) {
     return;
   }
   const a = G.dec.a, cells = G.pl.cells[G.p][a];
-  const info = E.fullRowsAfter(G.rows, G.H, G.full, cells);
+  const info = E.fullRowsAfter(G.rows, G.M, G.full, cells);
   const before = G.rows.slice(), beforeColors = G.colors.map((r) => r.slice());
-  const c = E.drop(G.rows, G.H, G.full, cells);
+  const c = E.drop(G.rows, G.M, G.full, cells);
   G.last = { p: G.p, a, y: info.y, full: info.full, cleared: c, before, beforeColors };
   if (c === E.GAME_OVER) {
     G.over = true; G.phase = 'over';
@@ -512,7 +512,7 @@ function advance(animate) {
     // colours follow the cells: place, then remove the full rows
     for (const [x, dy] of cells) G.colors[info.y + dy][x] = G.p + 1;
     const keep = G.colors.filter((row, r) => !info.full.includes(r));
-    while (keep.length < G.H) keep.push(new Array(G.W).fill(0));
+    while (keep.length < G.M) keep.push(new Array(G.N).fill(0));
     G.colors = keep;
     G.score += c; G.pieces += 1; G.phase = 'after';
   }
@@ -528,13 +528,13 @@ let cell = 20;
 function sizeCanvas() {
   const box = $('boardbox');
   const w = box.clientWidth - 24, h = box.clientHeight - 24;
-  cell = Math.max(8, Math.floor(Math.min(w / G.W, h / (G.H + HEAD))));
+  cell = Math.max(8, Math.floor(Math.min(w / G.N, h / (G.M + HEAD))));
   const dpr = window.devicePixelRatio || 1;
-  cv.width = G.W * cell * dpr; cv.height = (G.H + HEAD) * cell * dpr;
-  cv.style.width = G.W * cell + 'px'; cv.style.height = (G.H + HEAD) * cell + 'px';
+  cv.width = G.N * cell * dpr; cv.height = (G.M + HEAD) * cell * dpr;
+  cv.style.width = G.N * cell + 'px'; cv.style.height = (G.M + HEAD) * cell + 'px';
   cx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-function yToPx(r) { return (G.H + HEAD - 1 - r) * cell; }
+function yToPx(r) { return (G.M + HEAD - 1 - r) * cell; }
 function rect(x, r, fill, inset = 1.5, radius = 3) {
   cx.fillStyle = fill;
   const px = x * cell + inset, py = yToPx(r) + inset, s = cell - 2 * inset;
@@ -549,24 +549,24 @@ function draw(now) {
   const C = { well: cssVar('--well'), cell: cssVar('--cell'), s: cssVar('--piece-s'), z: cssVar('--piece-z'),
     line: cssVar('--line'), muted: cssVar('--muted'), bad: cssVar('--bad'), flash: cssVar('--flash'), ink: cssVar('--ink') };
   const pc = (p) => p === 0 ? C.s : C.z;
-  cx.clearRect(0, 0, G.W * cell, (G.H + HEAD) * cell);
+  cx.clearRect(0, 0, G.N * cell, (G.M + HEAD) * cell);
   // the well
   cx.fillStyle = C.well;
-  cx.beginPath(); cx.roundRect(0, HEAD * cell, G.W * cell, G.H * cell, 8); cx.fill();
+  cx.beginPath(); cx.roundRect(0, HEAD * cell, G.N * cell, G.M * cell, 8); cx.fill();
   // top of the board
   cx.strokeStyle = C.muted; cx.lineWidth = 1; cx.setLineDash([6, 4]);
-  cx.beginPath(); cx.moveTo(0, HEAD * cell - 0.5); cx.lineTo(G.W * cell, HEAD * cell - 0.5); cx.stroke(); cx.setLineDash([]);
+  cx.beginPath(); cx.moveTo(0, HEAD * cell - 0.5); cx.lineTo(G.N * cell, HEAD * cell - 0.5); cx.stroke(); cx.setLineDash([]);
   let rows = G.rows, colors = G.colors, falling = null, flash = null;
   if (anim && G.last) {
     const t = (now - anim.t0) / anim.dur;
     if (t < 1) {
       rows = G.last.before; colors = G.last.beforeColors;
-      const start = G.H, end = G.last.y;
+      const start = G.M, end = G.last.y;
       falling = { p: G.last.p, a: G.last.a, y: start + (end - start) * Math.min(1, t / 0.7) };
       if (t >= 0.7 && G.last.full.length) flash = G.last.full;
     } else anim = null;
   }
-  for (let r = 0; r < G.H; r++) for (let x = 0; x < G.W; x++) {
+  for (let r = 0; r < G.M; r++) for (let x = 0; x < G.N; x++) {
     const on = (rows[r] >> x) & 1;
     rect(x, r, on ? pc(colors[r][x] - 1 < 0 ? 0 : colors[r][x] - 1) : C.cell, on ? 1.5 : 2.5);
   }
@@ -574,17 +574,17 @@ function draw(now) {
     for (const [x, dy] of G.pl.cells[falling.p][falling.a]) {
       const rr = falling.y + dy;
       cx.fillStyle = pc(falling.p);
-      cx.beginPath(); cx.roundRect(x * cell + 1.5, (G.H + HEAD - 1 - rr) * cell + 1.5, cell - 3, cell - 3, 3); cx.fill();
+      cx.beginPath(); cx.roundRect(x * cell + 1.5, (G.M + HEAD - 1 - rr) * cell + 1.5, cell - 3, cell - 3, 3); cx.fill();
     }
-    if (flash) for (const r of flash) { cx.fillStyle = C.flash; cx.globalAlpha = 0.7; cx.fillRect(0, yToPx(r), G.W * cell, cell); cx.globalAlpha = 1; }
+    if (flash) for (const r of flash) { cx.fillStyle = C.flash; cx.globalAlpha = 0.7; cx.fillRect(0, yToPx(r), G.N * cell, cell); cx.globalAlpha = 1; }
   } else if (G.phase === 'drawn' && G.dec) {
     // the piece above the board in its chosen placement, and where it lands
     const cells = G.pl.cells[G.p][G.dec.a];
-    const y = E.landingRow(G.rows, G.H, cells);
+    const y = E.landingRow(G.rows, G.M, cells);
     for (const [x, dy] of cells) outline(x, y + dy, pc(G.p));
-    for (const [x, dy] of cells) rect(x, G.H + dy, pc(G.p));
+    for (const [x, dy] of cells) rect(x, G.M + dy, pc(G.p));
     if (hoverA >= 0 && hoverA !== G.dec.a) {
-      const hc = G.pl.cells[G.p][hoverA], hy = E.landingRow(G.rows, G.H, hc);
+      const hc = G.pl.cells[G.p][hoverA], hy = E.landingRow(G.rows, G.M, hc);
       for (const [x, dy] of hc) outline(x, hy + dy, C.ink);
     }
   } else if (G.phase === 'over' && G.last) {
@@ -677,14 +677,14 @@ function renderBoards() {
 }
 function renderPolicies() {
   let html = '', group = '';
-  for (const m of Object.keys(M)) {
-    if (M[m].group !== group) { group = M[m].group; html += `<div class="pgroup">${group}</div>`; }
+  for (const m of Object.keys(METHODS)) {
+    if (METHODS[m].group !== group) { group = METHODS[m].group; html += `<div class="pgroup">${group}</div>`; }
     const ok = available(m, S.board);
     const h = ok ? headline(m, S.board) : null;
     const t20 = S.board === '10x20' && TAB.includes(m) && R.tabular_10x20 && R.tabular_10x20[m];
     const sw = TAB.includes(m) || LIN.includes(m) ? `<span class="swatch" style="background:var(--m-${m})"></span>` : '';
     html += `<label class="pol${ok ? '' : ' off'}"><input type="radio" name="pol" value="${m}" ${m === S.policy ? 'checked' : ''} ${ok ? '' : 'disabled'}>` +
-      `<span>${sw}${M[m].label}</span><span class="hv"${t20 ? ' title="Results only: the table is not shipped to the page"' : ''}>${ok ? fmt(h, S.board === '10x20' && h >= 1 ? 1 : 2) : t20 ? fmt(t20.value, 2) + ' *' : (M[m].boards.includes(S.board) ? 'no data' : 'not on this board')}</span></label>`;
+      `<span>${sw}${METHODS[m].label}</span><span class="hv"${t20 ? ' title="Results only: the table is not shipped to the page"' : ''}>${ok ? fmt(h, S.board === '10x20' && h >= 1 ? 1 : 2) : t20 ? fmt(t20.value, 2) + ' *' : (METHODS[m].boards.includes(S.board) ? 'no data' : 'not on this board')}</span></label>`;
   }
   $('policies').innerHTML = html;
   $('pnote').textContent = SMALL.includes(S.board)
@@ -722,7 +722,7 @@ function renderDetails() {
         ['Step size', String(f.alpha)], ['Pieces of training', (f.steps[f.steps.length - 1]).toExponential(0).replace('e+', '·10^')], ['Training time', fmt(f.seconds, 0) + ' s']);
     }
   }
-  $('details').innerHTML = `<h3>${M[m].label}</h3><p>${txt}</p><div class="formula">${esc(formula)}</div>` +
+  $('details').innerHTML = `<h3>${METHODS[m].label}</h3><p>${txt}</p><div class="formula">${esc(formula)}</div>` +
     `<dl class="stats">${stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
 function renderTally() {
@@ -780,13 +780,13 @@ function tick(animate) {
 
 /* A whole game without drawing; returns the rows cleared. */
 function playOne(seed) {
-  const g = geometry(S.board), rows = new Array(g.H).fill(0);
+  const g = geometry(S.board), rows = new Array(g.M).fill(0);
   const pieceRng = E.mulberry32(seed), policyRng = E.mulberry32((seed ^ 0x9e3779b9) >>> 0);
   let score = 0;
   for (let n = 0; n < 1e6; n++) {
     const p = pieceRng() < 0.5 ? 0 : 1;
     const a = choose(ctxFor(g, rows, p, policyRng)).a;
-    const c = E.drop(rows, g.H, g.full, g.pl.cells[p][a]);
+    const c = E.drop(rows, g.M, g.full, g.pl.cells[p][a]);
     if (c === E.GAME_OVER) break;
     score += c;
   }
@@ -916,7 +916,7 @@ function lineChart(el, o) {
 }
 const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
 function sup(n) { return String(n).split('').map((c) => SUP[c] || c).join(''); }
-const LABEL = (m) => M[m].label;
+const LABEL = (m) => METHODS[m].label;
 
 let tabBoard = '6x5', linBoard = '10x20';
 /* The stopping check of exp_linear.py for the settings shown on 10x20. */
@@ -937,15 +937,15 @@ function renderResults() {
   if (!R.dp) return;
   // DP table
   $('dp-table').innerHTML = '<tr><th>Board</th><th>Boards</th><th>States (board, piece)</th><th>Sweeps</th><th>Endless play</th><th>Optimal rows</th><th>Optimal pieces</th><th>Greedy rows</th><th>Random rows</th></tr>' +
-    R.dp.map((r) => `<tr><td>6×${r.H}</td><td>${r.boards.toLocaleString('en')}</td><td>${r.states.toLocaleString('en')}</td><td>${r.sweeps}</td><td>${r.safe_set === 0 ? 'none' : r.safe_set}</td><td>${fmt(r.optimal, 4)}</td><td>${fmt(r.optimal_pieces)}</td><td>${fmt(r.greedy, 4)}</td><td>${fmt(r.random, 4)}</td></tr>`).join('');
+    R.dp.map((r) => `<tr><td>6×${r.M}</td><td>${r.boards.toLocaleString('en')}</td><td>${r.states.toLocaleString('en')}</td><td>${r.sweeps}</td><td>${r.safe_set === 0 ? 'none' : r.safe_set}</td><td>${fmt(r.optimal, 4)}</td><td>${fmt(r.optimal_pieces)}</td><td>${fmt(r.greedy, 4)}</td><td>${fmt(r.random, 4)}</td></tr>`).join('');
   // VI convergence
   lineChart($('c-vi'), {
-    series: R.dp.map((r, i) => ({ name: '6×' + r.H, color: cssVar('--seq-' + (i + 1)), x: r.deltas.map((_, k) => k + 1), y: r.deltas })),
+    series: R.dp.map((r, i) => ({ name: '6×' + r.M, color: cssVar('--seq-' + (i + 1)), x: r.deltas.map((_, k) => k + 1), y: r.deltas })),
     yLog: true, xLabel: 'sweep', yLabel: 'max |ΔW|', tipX: (x) => 'sweep ' + x, tipY: (v) => v.toExponential(1), aria: 'Value iteration convergence', yMin: 1e-11
   });
   // tabular curves
   $('tab-board').innerHTML = SMALL.map((b) => `<button type="button" aria-pressed="${b === tabBoard}" data-b="${b}">${b.replace('x', '×')}</button>`).join('');
-  const H = +tabBoard.split('x')[1], tc = R.tabular_curves && R.tabular_curves[H];
+  const M = +tabBoard.split('x')[1], tc = R.tabular_curves && R.tabular_curves[M];
   if (tc) {
     const d = dpRow(tabBoard);
     lineChart($('c-tab'), {
@@ -970,7 +970,7 @@ function renderResults() {
       if (xs.length) series.push({ name: LABEL(m), color: methodColor(m), x: xs, y: xs.map((h) => R.linear['6x' + h][m].ratio), markers: true });
     }
     lineChart($('c-scaling'), {
-      series, refs: [{ y: 1, name: 'optimum', style: 'dash' }], xLabel: 'board height H (width 6)', yLabel: 'fraction of the optimum',
+      series, refs: [{ y: 1, name: 'optimum', style: 'dash' }], xLabel: 'board height M (6 columns)', yLabel: 'fraction of the optimum',
       xTicks: [4, 5, 6], xFmt: (v) => '6×' + v, xMin: 3.8, xMax: 6.2, yMax: 1.01,
       yMin: Math.max(0, Math.floor((Math.min(...series.flatMap((s) => s.y)) - 0.05) * 10) / 10), tipX: (x) => '6×' + x, tipY: pct, aria: 'Scaling with board height', height: 300
     });
@@ -998,9 +998,9 @@ function renderResults() {
     const ref = (name, x, extra) => x ? `<tr><td>${name}</td><td>${fmt(x.value !== undefined ? x.value : x.mean, x.value > 20 ? 1 : 2)} ± ${fmt(x.ci95, x.value > 20 ? 1 : 2)}</td><td colspan="3" style="color:var(--muted);font-family:var(--font-ui)">${extra}</td></tr>` : '';
     $('t20-table').innerHTML = '<tr><th>Policy</th><th>Rows</th><th>Boards in the table</th><th>Boards per piece of training</th><th>Boards met in test games that were in the table</th></tr>' +
       TAB.filter((m) => T20[m]).map((m) => { const x = T20[m]; return `<tr><td><span class="swatch" style="background:var(--m-${m})"></span>${LABEL(m)}</td><td>${fmt(x.value, 2)} ± ${fmt(x.ci95, 2)}</td><td>${Math.round(x.boards).toLocaleString('en')}</td><td>${fmt(x.boards / x.steps, 2)}</td><td>${pct(x.coverage)}</td></tr>`; }).join('') +
-      ref(M.greedy.label, R.baselines_10x20 && R.baselines_10x20.greedy, 'no table') +
-      ref(M.heuristic.label, R.heuristic && R.heuristic['10x20'], 'no table, hand-made J̃ on 14 features') +
-      ref(M.td_linear.label, R.linear && R.linear['10x20'] && R.linear['10x20'].td_linear, '14 weights instead of a table');
+      ref(METHODS.greedy.label, R.baselines_10x20 && R.baselines_10x20.greedy, 'no table') +
+      ref(METHODS.heuristic.label, R.heuristic && R.heuristic['10x20'], 'no table, hand-made J̃ on 14 features') +
+      ref(METHODS.td_linear.label, R.linear && R.linear['10x20'] && R.linear['10x20'].td_linear, '14 weights instead of a table');
     $('t20-note').textContent = `Each tabular method with its best setting on 6×5, ${T20[any].seeds} seeds, ${Math.round(T20[any].steps / 1e6)} million pieces of training each. A table learns the value of a board only from visits to that same board. More than half of the pieces placed in training lead to a board never seen before, and in test games the boards already in the table are mostly the first, nearly empty ones; further up the policy has nothing to go on and every placement ties. TD(0) on afterstates does best because it needs one value per board and the rows it compares come from the rules, not from the table. Linear TD describes every board with the same 14 features, so what it learns on one board applies to all the similar ones: with the same pieces of training it clears over ten times more rows.`;
   }
   // grid heat tables (6x5)
@@ -1035,7 +1035,7 @@ function renderResults() {
     return `<td>${fmt(v, dec)}${ci ? ' ± ' + fmt(ci, dec) : ''}${ratio !== null && m !== 'optimal' ? ` <span style="color:var(--muted)">(${(100 * ratio).toFixed(ratio < 0.1 ? 1 : 0)}%)</span>` : ''}</td>`;
   };
   $('summary').innerHTML = `<tr><th>Policy</th>${cols.map((b) => `<th>${b.replace('x', '×')}</th>`).join('')}</tr>` +
-    Object.keys(M).map((m) => `<tr><td>${TAB.includes(m) || LIN.includes(m) ? `<span class="swatch" style="background:var(--m-${m})"></span>` : ''}${M[m].label}</td>${cols.map((b) => cellS(m, b)).join('')}</tr>`).join('');
+    Object.keys(METHODS).map((m) => `<tr><td>${TAB.includes(m) || LIN.includes(m) ? `<span class="swatch" style="background:var(--m-${m})"></span>` : ''}${METHODS[m].label}</td>${cols.map((b) => cellS(m, b)).join('')}</tr>`).join('');
   // methods table
   $('methods-table').innerHTML = '<tr><th>Method</th><th>Course topic</th><th>Code</th></tr>' + [
     ['Value iteration, afterstates', 'Infinite horizon, total cost; RLI 4.4, 6.8', 'dp.py'],

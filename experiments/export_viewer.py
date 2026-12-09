@@ -1,8 +1,8 @@
 """Write the data files of the page (viewer/) from the results.
 
-  viewer/data_6x<H>.js          table of the boards (sorted keys), W* (float16),
+  viewer/data_6x<M>.js          table of the boards (sorted keys), W* (float16),
                                 optimal placements, linear weights
-  viewer/data_6x<H>_tabular.js  the placements chosen by each tabular method,
+  viewer/data_6x<M>_tabular.js  the placements chosen by each tabular method,
                                 and the afterstate values of TD(0)
   viewer/data_10x20.js          linear weights
   viewer/results.js             every number and curve the page draws
@@ -85,19 +85,19 @@ def main():
     tab_final = defaultdict(dict)
     tab_curves = defaultdict(dict)
     shown = defaultdict(dict)
-    for H in HEIGHTS:
-        t = dp.solve(6, H)
+    for M in HEIGHTS:
+        t = dp.solve(6, M)
         nxt, rew = t['nxt'], t['rew']
-        data = dict(W=6, H=H, n=int(t['keys'].size),
+        data = dict(N=6, M=M, n=int(t['keys'].size),
                     keysLo=b64((t['keys'] & 0xFFFFFFFF).astype('<u4')),
                     keysHi=b64((t['keys'] >> 32).astype('u1')),
                     wstar=f16(t['Wstar']), opt=letters(t['pol']), linear={})
-        check(f'optimal 6x{H}', dp.evaluate_policy(nxt, rew, t['pol'])[0], t['Wstar'][0])
+        check(f'optimal 6x{M}', dp.evaluate_policy(nxt, rew, t['pol'])[0], t['Wstar'][0])
         extra = dict(tabular={}, tdW=None)
         for m in tabular.METHODS:
             runs = []
             curves = []
-            for d in sorted((RESULTS / 'tabular' / 'final').glob(f'{m}_H{H}_s*')):
+            for d in sorted((RESULTS / 'tabular' / 'final').glob(f'{m}_6x{M}_s*')):
                 fin = load_json(d / 'final.json')
                 runs.append((fin['value'], d, fin))
                 curves.append(load_csv(d / 'train.csv'))
@@ -105,7 +105,7 @@ def main():
                 continue
             vals = [r[0] for r in runs]
             fins = [r[2] for r in runs]
-            tab_final[H][m] = dict(
+            tab_final[M][m] = dict(
                 value=float(np.mean(vals)), lo=min(vals), hi=max(vals),
                 ratio=float(np.mean(vals) / t['Wstar'][0]),
                 agreement=float(np.mean([f['agreement'] for f in fins])),
@@ -116,35 +116,35 @@ def main():
             cur = dict(episodes=[int(r['episodes']) for r in curves[0]], value=band(curves, 'value'))
             if m == 'td_afterstate':
                 cur['w_rmse'] = band(curves, 'w_rmse')
-            tab_curves[H][m] = cur
+            tab_curves[M][m] = cur
             value, d, fin = median_run(runs)
             learned = np.load(d / 'learned.npz')
             pol = learned['pol']
-            check(f'{m} 6x{H}', dp.evaluate_policy(nxt, rew, pol, tol=1e-8)[0], value, 1e-5)
+            check(f'{m} 6x{M}', dp.evaluate_policy(nxt, rew, pol, tol=1e-8)[0], value, 1e-5)
             extra['tabular'][m] = letters(pol)
             if m == 'td_afterstate':
                 extra['tdW'] = f16(learned['W'])
-            shown[f'6x{H}'][m] = dict(value=value, seed=fin['seed'])
+            shown[f'6x{M}'][m] = dict(value=value, seed=fin['seed'])
         # linear weights for this board, if trained on it
         for m in ('td_linear', 'reinforce'):
-            sel = select_linear(m, f'6x{H}')
+            sel = select_linear(m, f'6x{M}')
             if sel is None:
                 continue
             value, d, fin = sel
             learned = np.load(d / 'learned.npz')
-            Phi = linear.table_features(t, 6, H)
-            got = linear.evaluate(m, 6, H, learned['w'], learned['theta'], t, Phi)['value']
-            check(f'{m} 6x{H}', got, value, 1e-5)
+            Phi = linear.table_features(t, 6, M)
+            got = linear.evaluate(m, 6, M, learned['w'], learned['theta'], t, Phi)['value']
+            check(f'{m} 6x{M}', got, value, 1e-5)
             data['linear'][m] = (learned['w'] if m == 'td_linear' else learned['theta']).tolist()
-            shown[f'6x{H}'][m] = dict(value=value, seed=fin['seed'], alpha=fin['alpha'])
-        write_js(f'data_6x{H}.js', 'SZ_DATA', f'6x{H}', data)
-        write_js(f'data_6x{H}_tabular.js', 'SZ_TABULAR', f'6x{H}', extra)
+            shown[f'6x{M}'][m] = dict(value=value, seed=fin['seed'], alpha=fin['alpha'])
+        write_js(f'data_6x{M}.js', 'SZ_DATA', f'6x{M}', data)
+        write_js(f'data_6x{M}_tabular.js', 'SZ_TABULAR', f'6x{M}', extra)
     res['tabular_final'] = tab_final
     res['tabular_curves'] = tab_curves
 
     # ------------------------------------------------------------- linear
     lin = defaultdict(dict)
-    data10 = dict(W=10, H=20, linear={})
+    data10 = dict(N=10, M=20, linear={})
     for b in ('6x5', '6x6', '10x20'):
         for m in ('td_linear', 'reinforce'):
             runs = collect_linear(m, b)
@@ -172,8 +172,8 @@ def main():
                 shown['10x20'][m] = dict(value=value, seed=fin['seed'], alpha=best_a,
                                          ci95=fin.get('ci95'))
             else:
-                H = int(b.split('x')[1])
-                entry['ratio'] = entry['value'] / load_json(RESULTS / 'dp' / 'summary.json')[H - 3]['optimal']
+                M = int(b.split('x')[1])
+                entry['ratio'] = entry['value'] / load_json(RESULTS / 'dp' / 'summary.json')[M - 3]['optimal']
             lin[b][m] = entry
     base_path = RESULTS / 'linear' / 'baselines.json'
     if base_path.exists():
@@ -186,12 +186,12 @@ def main():
     if hp.exists():
         heur = load_json(hp)
         heur['10x20']['value'] = heur['10x20']['mean']
-        for H in HEIGHTS:
-            t = dp.solve(6, H)
-            pol = linear.linear_policy_on_table(t, linear.table_features(t, 6, H),
-                                                np.array(heur[f'6x{H}']['weights']))
-            check(f'heuristic 6x{H}', dp.evaluate_policy(t['nxt'], t['rew'], pol)[0],
-                  heur[f'6x{H}']['value'])
+        for M in HEIGHTS:
+            t = dp.solve(6, M)
+            pol = linear.linear_policy_on_table(t, linear.table_features(t, 6, M),
+                                                np.array(heur[f'6x{M}']['weights']))
+            check(f'heuristic 6x{M}', dp.evaluate_policy(t['nxt'], t['rew'], pol)[0],
+                  heur[f'6x{M}']['value'])
         res['heuristic'] = {b: v for b, v in heur.items() if b != '6x3'}
 
     # ------------------------------------------------- tabular on 10x20

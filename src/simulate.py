@@ -29,13 +29,13 @@ LOSE = -1e-12         # value of a losing placement when choosing greedily
 
 
 @njit(cache=True)
-def afterstates(rows, W, H, cells_p, phi, rew, over, tmp):
+def afterstates(rows, N, M, cells_p, phi, rew, over, tmp):
     """Features phi[a], rows cleared rew[a] and game over flag of every
     placement of the current piece (cells_p = cells[piece])."""
-    full = (1 << W) - 1
+    full = (1 << N) - 1
     for a in range(cells_p.shape[0]):
         tmp[:] = rows
-        c = drop(tmp, H, full, cells_p[a])
+        c = drop(tmp, M, full, cells_p[a])
         if c == GAME_OVER:
             over[a] = True
             rew[a] = 0.0
@@ -43,7 +43,7 @@ def afterstates(rows, W, H, cells_p, phi, rew, over, tmp):
         else:
             over[a] = False
             rew[a] = c
-            features(tmp, W, H, phi[a])
+            features(tmp, N, M, phi[a])
 
 
 @njit(cache=True)
@@ -73,10 +73,10 @@ def softmax_probs(theta, x, out):
 
 
 @njit(cache=True)
-def _choose(kind, rows, W, H, cells_p, phi, rew, over, tmp, q, x, probs,
+def _choose(kind, rows, N, M, cells_p, phi, rew, over, tmp, q, x, probs,
             weights, keys, values):
     A = cells_p.shape[0]
-    afterstates(rows, W, H, cells_p, phi, rew, over, tmp)
+    afterstates(rows, N, M, cells_p, phi, rew, over, tmp)
     if kind == RANDOM:
         return np.random.randint(A)
     if kind == GREEDY:
@@ -105,7 +105,7 @@ def _choose(kind, rows, W, H, cells_p, phi, rew, over, tmp, q, x, probs,
                 return a
         return A - 1
     # LINEAR or TABLE: greedy on r + value of the afterstate
-    full = (1 << W) - 1
+    full = (1 << N) - 1
     for a in range(A):
         if over[a]:
             q[a] = LOSE
@@ -113,21 +113,21 @@ def _choose(kind, rows, W, H, cells_p, phi, rew, over, tmp, q, x, probs,
             q[a] = rew[a] + dot(phi[a], weights)
         else:
             tmp[:] = rows
-            drop(tmp, H, full, cells_p[a])
-            q[a] = rew[a] + values[np.searchsorted(keys, pack(tmp, W))]
+            drop(tmp, M, full, cells_p[a])
+            q[a] = rew[a] + values[np.searchsorted(keys, pack(tmp, N))]
     return np.argmax(q)
 
 
 @njit(cache=True)
-def play_games(kind, W, H, cells, games, max_pieces, nf, weights, keys, values):
+def play_games(kind, N, M, cells, games, max_pieces, nf, weights, keys, values):
     """Play games from the empty board; returns rows and pieces per game.
 
     A game is stopped after max_pieces pieces (counted in the result, so
     a capped game is visible as pieces == max_pieces)."""
     A = cells.shape[1]
-    full = (1 << W) - 1
-    rows = np.zeros(H, dtype=np.int64)
-    tmp = np.zeros(H, dtype=np.int64)
+    full = (1 << N) - 1
+    rows = np.zeros(M, dtype=np.int64)
+    tmp = np.zeros(M, dtype=np.int64)
     phi = np.zeros((A, nf))
     rew = np.zeros(A)
     over = np.zeros(A, dtype=np.bool_)
@@ -142,9 +142,9 @@ def play_games(kind, W, H, cells, games, max_pieces, nf, weights, keys, values):
         n = 0
         while n < max_pieces:
             p = np.random.randint(2)
-            a = _choose(kind, rows, W, H, cells[p], phi, rew, over, tmp, q, x,
+            a = _choose(kind, rows, N, M, cells[p], phi, rew, over, tmp, q, x,
                         probs, weights, keys, values)
-            c = drop(rows, H, full, cells[p, a])
+            c = drop(rows, M, full, cells[p, a])
             if c == GAME_OVER:
                 break
             total += c
@@ -159,20 +159,20 @@ def _seed(s):
     np.random.seed(s)
 
 
-def monte_carlo(kind, W, H, games, seed=0, weights=None, keys=None,
+def monte_carlo(kind, N, M, games, seed=0, weights=None, keys=None,
                 values=None, max_pieces=10**7):
     """Estimate the expected rows of a policy by playing games.
 
     Returns dict(mean, ci95, std, games, pieces, capped)."""
-    cells = placements(W)[0]
-    nf = n_features(W)
+    cells = placements(N)[0]
+    nf = n_features(N)
     if weights is None:
         weights = np.zeros(nf + 2)
     if keys is None:
         keys = np.zeros(1, dtype=np.int64)
         values = np.zeros(1)
     _seed(seed)
-    rows, pieces = play_games(kind, W, H, cells, games, max_pieces, nf,
+    rows, pieces = play_games(kind, N, M, cells, games, max_pieces, nf,
                               np.asarray(weights, dtype=np.float64), keys,
                               np.asarray(values, dtype=np.float64))
     s = rows.std(ddof=1) if games > 1 else 0.0

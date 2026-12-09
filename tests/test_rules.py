@@ -5,19 +5,19 @@ from tetris import (placements, n_placements, drop, pack, unpack, features,
                     n_features, board_from_text, board_to_text, GAME_OVER)
 
 
-def place(text, W, piece, a):
-    rows = board_from_text(text, W)
-    cells = placements(W)[0]
-    c = drop(rows, len(rows), (1 << W) - 1, cells[piece, a])
-    return c, board_to_text(rows, W)
+def place(text, N, piece, a):
+    rows = board_from_text(text, N)
+    cells = placements(N)[0]
+    c = drop(rows, len(rows), (1 << N) - 1, cells[piece, a])
+    return c, board_to_text(rows, N)
 
 
 def test_number_of_placements():
-    for W in (4, 6, 10):
-        cells, orient, column = placements(W)
-        assert cells.shape == (2, n_placements(W), 4, 2)
-        assert (orient == 0).sum() == W - 2 and (orient == 1).sum() == W - 1
-        assert cells[..., 0].max() == W - 1 and cells[..., 0].min() == 0
+    for N in (4, 6, 10):
+        cells, orient, column = placements(N)
+        assert cells.shape == (2, n_placements(N), 4, 2)
+        assert (orient == 0).sum() == N - 2 and (orient == 1).sum() == N - 1
+        assert cells[..., 0].max() == N - 1 and cells[..., 0].min() == 0
     assert n_placements(6) == 9 and n_placements(10) == 17
 
 
@@ -26,7 +26,7 @@ def test_shapes():
     # S flat at column 0, Z flat at column 0
     assert place(empty, 6, 0, 0) == (0, '......\n.##...\n##....')
     assert place(empty, 6, 1, 0) == (0, '......\n##....\n.##...')
-    # S upright at column 0 (placement W-2 = 4), Z upright
+    # S upright at column 0 (placement N-2 = 4), Z upright
     assert place(empty, 6, 0, 4) == (0, '#.....\n##....\n.#....')
     assert place(empty, 6, 1, 4) == (0, '.#....\n##....\n#.....')
 
@@ -85,62 +85,62 @@ def test_features():
 # -------- cross-check against an independent implementation (the first
 # feasibility script: bitboard in one integer, pure Python)
 
-S_H = ((0, 0), (1, 0), (1, 1), (2, 1))
-S_V = ((0, 1), (0, 2), (1, 0), (1, 1))
-Z_H = ((1, 0), (2, 0), (0, 1), (1, 1))
-Z_V = ((0, 0), (0, 1), (1, 1), (1, 2))
+S_FLAT = ((0, 0), (1, 0), (1, 1), (2, 1))
+S_UP = ((0, 1), (0, 2), (1, 0), (1, 1))
+Z_FLAT = ((1, 0), (2, 0), (0, 1), (1, 1))
+Z_UP = ((0, 0), (0, 1), (1, 1), (1, 2))
 
 
-def ref_actions(W):
+def ref_actions(N):
     out = []
-    for piece in ((S_H, S_V), (Z_H, Z_V)):
+    for piece in ((S_FLAT, S_UP), (Z_FLAT, Z_UP)):
         acts = []
         for cells in piece:
             width = 1 + max(dx for dx, _ in cells)
-            for x in range(W - width + 1):
+            for x in range(N - width + 1):
                 acts.append(tuple((x + dx, dy) for dx, dy in cells))
         out.append(acts)
     return out
 
 
-def ref_step(board, cells, W, H):
-    full = (1 << W) - 1
+def ref_step(board, cells, N, M):
+    full = (1 << N) - 1
 
     def fits(y):
         for cx, dy in cells:
             r = y + dy
-            if r < H and (board >> (W * r + cx)) & 1:
+            if r < M and (board >> (N * r + cx)) & 1:
                 return False
         return True
-    y = H
+    y = M
     while y > 0 and fits(y - 1):
         y -= 1
     for cx, dy in cells:
-        if y + dy >= H:
+        if y + dy >= M:
             return None, 0
-        board |= 1 << (W * (y + dy) + cx)
-    rows = [(board >> (W * r)) & full for r in range(H)]
+        board |= 1 << (N * (y + dy) + cx)
+    rows = [(board >> (N * r)) & full for r in range(M)]
     kept = [row for row in rows if row != full]
     nb = 0
     for r, row in enumerate(kept):
-        nb |= row << (W * r)
-    return nb, H - len(kept)
+        nb |= row << (N * r)
+    return nb, M - len(kept)
 
 
 def test_against_reference_implementation():
     rng = np.random.default_rng(1)
-    W, H = 6, 6
-    cells = placements(W)[0]
-    ref = ref_actions(W)
-    rows = np.zeros(H, dtype=np.int64)
+    N, M = 6, 6
+    cells = placements(N)[0]
+    ref = ref_actions(N)
+    rows = np.zeros(M, dtype=np.int64)
     for _ in range(3000):
-        key = int(rng.integers(0, 1 << (W * (H - 2))))   # random lower part
+        key = int(rng.integers(0, 1 << (N * (M - 2))))   # random lower part
         p = int(rng.integers(2))
-        for a in range(n_placements(W)):
-            unpack(key, W, H, rows)
-            c = drop(rows, H, (1 << W) - 1, cells[p, a])
-            nb, rc = ref_step(key, ref[p][a], W, H)
+        for a in range(n_placements(N)):
+            unpack(key, N, M, rows)
+            c = drop(rows, M, (1 << N) - 1, cells[p, a])
+            nb, rc = ref_step(key, ref[p][a], N, M)
             if nb is None:
                 assert c == GAME_OVER
             else:
-                assert c == rc and pack(rows, W) == nb
+                assert c == rc and pack(rows, N) == nb

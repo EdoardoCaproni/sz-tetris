@@ -1,7 +1,7 @@
 {
  "method": "reinforce",
- "W": 10,
- "H": 20,
+ "N": 10,
+ "M": 20,
  "steps": 250000000,
  "episodes": 2008866,
  "train_seconds": 3826.1508675001387,

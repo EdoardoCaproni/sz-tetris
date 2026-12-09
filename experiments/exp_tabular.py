@@ -13,7 +13,7 @@ Every run evaluates the greedy policy of its table exactly (dp.py) at 40
 checkpoints, so the learning curves have no simulation noise.
 
 Output: results/tabular/grid/summary.csv
-        results/tabular/final/<method>_H<H>_s<seed>/{config.json,train.csv,final.json,learned.npz}
+        results/tabular/final/<method>_6x<M>_s<seed>/{config.json,train.csv,final.json,learned.npz}
         results/tabular/final/summary.csv
 Run:    .venv\\Scripts\\python experiments\\exp_tabular.py [stage=grid,final]
 """
@@ -28,19 +28,19 @@ ALPHAS = (0.03, 0.1, 0.3, 0.6)
 EPSILONS = (0.01, 0.05, 0.1, 0.2)
 
 
-def grid_configs(H):
+def grid_configs(M):
     out = []
     for m in tabular.METHODS:
         alphas = (0.0,) if m == 'mc' else ALPHAS
         for a in alphas:
             for e in EPSILONS:
                 out.append(dict(method=m, alpha=a, eps=e, q0=0.0))
-            out.append(dict(method=m, alpha=a, eps=0.0, q0=2.0 * H))
+            out.append(dict(method=m, alpha=a, eps=0.0, q0=2.0 * M))
     return out
 
 
 def run_one(cfg):
-    table = dp.solve(6, cfg['H'])
+    table = dp.solve(6, cfg['M'])
     occ = dp.occupancy(table['nxt'], table['pol'])
     curve, final, learned = tabular.train(
         cfg['method'], table, cfg['episodes'], cfg['alpha'], cfg['eps'],
@@ -58,11 +58,11 @@ def run_one(cfg):
 def main():
     opt = args(stage=['grid', 'final'], grid_episodes=2_000_000, grid_seeds=3,
                episodes=10_000_000, seeds=5, heights=[4, 5, 6])
-    for H in opt['heights']:
-        dp.solve(6, H, verbose=True)          # build the caches before forking
+    for M in opt['heights']:
+        dp.solve(6, M, verbose=True)          # build the caches before forking
 
     if 'grid' in opt['stage']:
-        cfgs = [dict(c, H=5, episodes=opt['grid_episodes'], seed=s)
+        cfgs = [dict(c, M=5, episodes=opt['grid_episodes'], seed=s)
                 for c in grid_configs(5) for s in range(opt['grid_seeds'])]
         rows = run_grid(run_one, cfgs)
         save_csv(out_dir('tabular', 'grid') / 'summary.csv', rows)
@@ -81,17 +81,17 @@ def main():
             print(f'{m}: alpha={key[0]} eps={key[1]} optimistic={key[2]} '
                   f'(grid mean {np.mean(scores[key]):.3f})')
         cfgs = []
-        for H in opt['heights']:
+        for M in opt['heights']:
             for m in tabular.METHODS:
                 a, e, optimistic = best[m]
                 for s in range(opt['seeds']):
-                    cfgs.append(dict(method=m, H=H, alpha=a, eps=e,
-                                     q0=2.0 * H if optimistic else 0.0,
+                    cfgs.append(dict(method=m, M=M, alpha=a, eps=e,
+                                     q0=2.0 * M if optimistic else 0.0,
                                      episodes=opt['episodes'], seed=s,
-                                     save=['tabular', 'final', f'{m}_H{H}_s{s}']))
+                                     save=['tabular', 'final', f'{m}_6x{M}_s{s}']))
         # 6x6 tables are large (a few hundred MB per run): fewer processes
-        small = [c for c in cfgs if c['H'] < 6]
-        large = [c for c in cfgs if c['H'] == 6]
+        small = [c for c in cfgs if c['M'] < 6]
+        large = [c for c in cfgs if c['M'] == 6]
         rows = run_grid(run_one, small) + (run_grid(run_one, large, processes=8) if large else [])
         for r in rows:
             r.pop('save', None)

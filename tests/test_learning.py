@@ -54,16 +54,16 @@ def test_linear_methods_learn(method, alpha):
     assert final['ratio'] > 0.3, final
 
 
-def _policy_from_hash(t, method, V, d, W, H):
+def _policy_from_hash(t, method, V, d, N, M):
     """Greedy policy of a hash-table learner on every board of the dp table."""
     import tabular_hash
     from tetris import unpack
     nxt, rew, keys = t['nxt'], t['rew'], t['keys']
     pol = np.zeros((keys.size, 2), dtype=np.int8)
-    rows = np.zeros(H, dtype=np.int64)
+    rows = np.zeros(M, dtype=np.int64)
     for i, k in enumerate(keys):
-        unpack(k, W, H, rows)
-        b = tabular_hash.lookup(d, rows, W, H)
+        unpack(k, N, M, rows)
+        b = tabular_hash.lookup(d, rows, N, M)
         for p in range(2):
             if method != 'td_afterstate':
                 pol[i, p] = np.argmax(V[b, p]) if b >= 0 else 0
@@ -72,8 +72,8 @@ def _policy_from_hash(t, method, V, d, W, H):
             for a in range(nxt.shape[2]):
                 j = nxt[i, p, a]
                 if j >= 0:
-                    unpack(keys[j], W, H, rows)
-                    jj = tabular_hash.lookup(d, rows, W, H)
+                    unpack(keys[j], N, M, rows)
+                    jj = tabular_hash.lookup(d, rows, N, M)
                     q[a] = rew[i, p, a] + (V[jj] if jj >= 0 else 0.0)
             pol[i, p] = np.argmax(q)
     return pol

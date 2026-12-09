@@ -27,7 +27,7 @@ so comparing two single checkpoints (the first version of this check)
 calls noise "still improving". A seed whose last checkpoint is below
 1 row is reported as collapsed.
 
-Output: results/linear/<method>_<W>x<H>_a<alpha>_s<seed>/{config.json,train.csv,final.json,learned.npz}
+Output: results/linear/<method>_<N>x<M>_a<alpha>_s<seed>/{config.json,train.csv,final.json,learned.npz}
         results/linear/summary.csv, results/linear/baselines.json
 Run:    .venv\\Scripts\\python experiments\\exp_linear.py [boards=6x5,6x6,10x20]
 """
@@ -44,18 +44,18 @@ STEPS = {'6x5': 20_000_000, '6x6': 20_000_000, '10x20': 250_000_000}
 
 
 def run_one(cfg):
-    W, H = cfg['W'], cfg['H']
-    table = dp.solve(W, H) if W * H <= 36 else None
+    N, M = cfg['N'], cfg['M']
+    table = dp.solve(N, M) if N * M <= 36 else None
     curve, final, learned = linear.train(
-        cfg['method'], W, H, cfg['steps'], cfg['alpha'], eps=cfg['eps'],
+        cfg['method'], N, M, cfg['steps'], cfg['alpha'], eps=cfg['eps'],
         alpha_w=cfg['alpha_w'], seed_=cfg['seed'], table=table,
         eval_games=cfg['eval_games'])
     if table is None and np.isfinite(learned['w']).all() and np.isfinite(learned['theta']).all():
         if cfg['method'] == 'td_linear':
-            r = simulate.monte_carlo(simulate.LINEAR, W, H, cfg['final_games'],
+            r = simulate.monte_carlo(simulate.LINEAR, N, M, cfg['final_games'],
                                      seed=999, weights=learned['w'])
         else:
-            r = simulate.monte_carlo(simulate.SOFTMAX, W, H, cfg['final_games'],
+            r = simulate.monte_carlo(simulate.SOFTMAX, N, M, cfg['final_games'],
                                      seed=999, weights=learned['theta'])
         final.update(value=r['mean'], ci95=r['ci95'], pieces=r['pieces'],
                      capped=r['capped'], games=cfg['final_games'])
@@ -76,29 +76,29 @@ def main():
         return plateau()
     cfgs = []
     for b in opt['boards']:
-        W, H = map(int, b.split('x'))
-        if W * H <= 36:
-            dp.solve(W, H, verbose=True)
+        N, M = map(int, b.split('x'))
+        if N * M <= 36:
+            dp.solve(N, M, verbose=True)
         for m in opt['methods']:
             for a in ALPHAS[m]:
                 if opt['alphas'] != [0.0] and a not in opt['alphas']:
                     continue
                 for s in range(opt['seeds']):
-                    cfgs.append(dict(method=m, W=W, H=H, alpha=a, alpha_w=0.01,
+                    cfgs.append(dict(method=m, N=N, M=M, alpha=a, alpha_w=0.01,
                                      eps=0.01 if m == 'td_linear' else 0.0,
                                      steps=STEPS[b], seed=s,
-                                     eval_games=opt['ck_games'] if W * H > 36 else 200,
+                                     eval_games=opt['ck_games'] if N * M > 36 else 200,
                                      final_games=opt['final_games'],
                                      save=['linear', f'{m}_{b}_a{a}_s{s}']))
     # the long 10x20 runs first, so they do not finish last; the 6x6 runs
     # hold the table (several hundred MB each), so fewer at a time
     cfgs.sort(key=lambda c: -c['steps'])
-    small = [c for c in cfgs if c['W'] * c['H'] != 36]
-    large = [c for c in cfgs if c['W'] * c['H'] == 36]
+    small = [c for c in cfgs if c['N'] * c['M'] != 36]
+    large = [c for c in cfgs if c['N'] * c['M'] == 36]
     rows = (run_grid(run_one, small) if small else []) + \
            (run_grid(run_one, large, processes=8) if large else [])
     path = out_dir('linear') / 'summary.csv'
-    key = lambda r: (r['method'], int(r['W']), int(r['H']), float(r['alpha']), int(r['seed']))
+    key = lambda r: (r['method'], int(r['N']), int(r['M']), float(r['alpha']), int(r['seed']))
     if path.exists():
         new = {key(r) for r in rows}
         rows = [r for r in load_csv(path) if key(r) not in new] + rows

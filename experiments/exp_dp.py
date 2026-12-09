@@ -17,14 +17,14 @@ import dp
 
 def main():
     opt = args(width=6, heights=[3, 4, 5, 6])
-    W = opt['width']
+    N = opt['width']
     summary = []
-    for H in opt['heights']:
+    for M in opt['heights']:
         t0 = time.perf_counter()
-        t = dp.solve(W, H, verbose=True)
+        t = dp.solve(N, M, verbose=True)
         nxt, rew = t['nxt'], t['rew']
         safe = dp.safe_set(nxt)
-        row = dict(W=W, H=H, boards=int(t['keys'].size), states=2 * int(t['keys'].size),
+        row = dict(N=N, M=M, boards=int(t['keys'].size), states=2 * int(t['keys'].size),
                    sweeps=len(t['deltas']), deltas=[float(d) for d in t['deltas']],
                    safe_set=int(safe.size),
                    optimal=float(t['Wstar'][0]),
@@ -34,7 +34,7 @@ def main():
             row[name] = float(dp.evaluate_policy(nxt, rew, probs)[0])
             row[name + '_pieces'] = float(dp.expected_pieces(nxt, rew, probs)[0])
         row['seconds'] = time.perf_counter() - t0
-        print(f"  H={H}: optimal {row['optimal']:.4f} rows, {row['optimal_pieces']:.2f} pieces; "
+        print(f"  M={M}: optimal {row['optimal']:.4f} rows, {row['optimal_pieces']:.2f} pieces; "
               f"greedy {row['greedy']:.4f}; random {row['random']:.4f}; safe set {row['safe_set']}")
         summary.append(row)
     save_json(out_dir('dp') / 'summary.json', summary)

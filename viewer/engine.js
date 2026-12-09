@@ -1,7 +1,7 @@
 /* SZ-Tetris rules and policies for the page.
  * Same rules, placement order and features as src/tetris.py and
  * src/simulate.py (checked by tests/test_engine_js.py).
- * A board is an array of H row bitmasks, row 0 at the bottom. */
+ * A board with M rows and N columns is an array of M row bitmasks, row 0 at the bottom. */
 (function (root) {
   'use strict';
 
@@ -14,13 +14,13 @@
     [[[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [0, 1], [1, 1], [1, 2]]]    // Z
   ];
 
-  function placements(W) {
+  function placements(N) {
     var cells = [[], []], orient = [], column = [];
     for (var p = 0; p < 2; p++) {
       for (var o = 0; o < 2; o++) {
         var shape = SHAPES[p][o];
         var width = 1 + Math.max.apply(null, shape.map(function (c) { return c[0]; }));
-        for (var x = 0; x + width <= W; x++) {
+        for (var x = 0; x + width <= N; x++) {
           cells[p].push(shape.map(function (c) { return [x + c[0], c[1]]; }));
           if (p === 0) { orient.push(o); column.push(x); }
         }
@@ -29,75 +29,75 @@
     return { cells: cells, orient: orient, column: column, A: cells[0].length };
   }
 
-  function fits(rows, H, cells, y) {
+  function fits(rows, M, cells, y) {
     for (var k = 0; k < 4; k++) {
       var r = y + cells[k][1];
-      if (r < H && (rows[r] >> cells[k][0]) & 1) return false;
+      if (r < M && (rows[r] >> cells[k][0]) & 1) return false;
     }
     return true;
   }
 
-  function landingRow(rows, H, cells) {
-    var y = H;
-    while (y > 0 && fits(rows, H, cells, y - 1)) y--;
+  function landingRow(rows, M, cells) {
+    var y = M;
+    while (y > 0 && fits(rows, M, cells, y - 1)) y--;
     return y;
   }
 
   /* Drop in place; returns rows cleared or GAME_OVER (board unchanged). */
-  function drop(rows, H, full, cells) {
-    var y = landingRow(rows, H, cells), k, r;
-    for (k = 0; k < 4; k++) if (y + cells[k][1] >= H) return GAME_OVER;
+  function drop(rows, M, full, cells) {
+    var y = landingRow(rows, M, cells), k, r;
+    for (k = 0; k < 4; k++) if (y + cells[k][1] >= M) return GAME_OVER;
     for (k = 0; k < 4; k++) rows[y + cells[k][1]] |= 1 << cells[k][0];
     var kept = 0;
-    for (r = 0; r < H; r++) if (rows[r] !== full) rows[kept++] = rows[r];
-    for (r = kept; r < H; r++) rows[r] = 0;
-    return H - kept;
+    for (r = 0; r < M; r++) if (rows[r] !== full) rows[kept++] = rows[r];
+    for (r = kept; r < M; r++) rows[r] = 0;
+    return M - kept;
   }
 
   /* Full rows after placing (before clearing), for the animation. */
-  function fullRowsAfter(rows, H, full, cells) {
-    var y = landingRow(rows, H, cells), tmp = rows.slice(), out = [];
+  function fullRowsAfter(rows, M, full, cells) {
+    var y = landingRow(rows, M, cells), tmp = rows.slice(), out = [];
     for (var k = 0; k < 4; k++) {
-      if (y + cells[k][1] >= H) return { y: y, over: true, full: [] };
+      if (y + cells[k][1] >= M) return { y: y, over: true, full: [] };
       tmp[y + cells[k][1]] |= 1 << cells[k][0];
     }
-    for (var r = 0; r < H; r++) if (tmp[r] === full) out.push(r);
+    for (var r = 0; r < M; r++) if (tmp[r] === full) out.push(r);
     return { y: y, over: false, full: out };
   }
 
   /* Packed key, as tetris.pack (exact up to 2^53). */
-  function key(rows, W) {
-    var k = 0, m = 1, s = Math.pow(2, W);
+  function key(rows, N) {
+    var k = 0, m = 1, s = Math.pow(2, N);
     for (var r = 0; r < rows.length; r++) { k += rows[r] * m; m *= s; }
     return k;
   }
 
-  function nFeatures(W) { return 2 * W + 2; }
+  function nFeatures(N) { return 2 * N + 2; }
 
-  function features(rows, W, H) {
-    var out = new Float64Array(nFeatures(W)), hmax = 0, holes = 0, c, r;
-    for (c = 0; c < W; c++) {
+  function features(rows, N, M) {
+    var out = new Float64Array(nFeatures(N)), hmax = 0, holes = 0, c, r;
+    for (c = 0; c < N; c++) {
       var h = 0;
-      for (r = H - 1; r >= 0; r--) if ((rows[r] >> c) & 1) { h = r + 1; break; }
+      for (r = M - 1; r >= 0; r--) if ((rows[r] >> c) & 1) { h = r + 1; break; }
       for (r = 0; r < h; r++) if (!((rows[r] >> c) & 1)) holes++;
-      out[c] = h / H;
+      out[c] = h / M;
       if (h > hmax) hmax = h;
     }
-    for (c = 0; c < W - 1; c++) out[W + c] = Math.abs(out[c] - out[c + 1]);
-    out[2 * W - 1] = hmax / H;
-    out[2 * W] = holes / H;
-    out[2 * W + 1] = 1;
+    for (c = 0; c < N - 1; c++) out[N + c] = Math.abs(out[c] - out[c + 1]);
+    out[2 * N - 1] = hmax / M;
+    out[2 * N] = holes / M;
+    out[2 * N + 1] = 1;
     return out;
   }
 
   function dot(x, y) { var s = 0; for (var i = 0; i < x.length; i++) s += x[i] * y[i]; return s; }
 
   /* Every placement of piece p: game over flag, rows cleared, next board. */
-  function afterstates(rows, W, H, pl, p) {
-    var full = (1 << W) - 1, out = [];
+  function afterstates(rows, N, M, pl, p) {
+    var full = (1 << N) - 1, out = [];
     for (var a = 0; a < pl.A; a++) {
       var tmp = rows.slice();
-      var c = drop(tmp, H, full, pl.cells[p][a]);
+      var c = drop(tmp, M, full, pl.cells[p][a]);
       out.push(c === GAME_OVER ? { over: true, r: 0, rows: null } : { over: false, r: c, rows: tmp });
     }
     return out;
@@ -161,7 +161,7 @@
 
   // -------------------------------------------------------------- policies
   /* choose(ctx) -> { a, own: values of the method or null, probs or null }
-   * ctx: { rows, W, H, p, pl, after (afterstates), idx (board index or -1),
+   * ctx: { rows, N, M, p, pl, after (afterstates), idx (board index or -1),
    *        table, rng (policy random numbers) } */
   function argmaxFirst(q) {
     var best = 0;
@@ -189,21 +189,21 @@
     },
     afterstateTable: function (ctx, actions, Wv) {
       var t = ctx.table, own = ctx.after.map(function (s) {
-        return s.over ? 0 : s.r + Wv[t.index(key(s.rows, ctx.W))];
+        return s.over ? 0 : s.r + Wv[t.index(key(s.rows, ctx.N))];
       });
       return { a: actions.charCodeAt(2 * ctx.idx + ctx.p) - 97, own: own, probs: null };
     },
     linear: function (ctx, w) {
       var q = ctx.after.map(function (s) {
-        return s.over ? LOSE : s.r + dot(features(s.rows, ctx.W, ctx.H), w);
+        return s.over ? LOSE : s.r + dot(features(s.rows, ctx.N, ctx.M), w);
       });
       return { a: argmaxFirst(q), own: q.map(function (v) { return v === LOSE ? 0 : v; }), probs: null };
     },
     softmax: function (ctx, theta) {
-      var nf = nFeatures(ctx.W);
+      var nf = nFeatures(ctx.N);
       var h = ctx.after.map(function (s) {
         if (s.over) return theta[nf + 1];
-        return dot(features(s.rows, ctx.W, ctx.H), theta.slice(0, nf)) + theta[nf] * s.r;
+        return dot(features(s.rows, ctx.N, ctx.M), theta.slice(0, nf)) + theta[nf] * s.r;
       });
       var m = Math.max.apply(null, h), e = h.map(function (v) { return Math.exp(v - m); });
       var z = e.reduce(function (x, y) { return x + y; }, 0), probs = e.map(function (v) { return v / z; });
@@ -217,7 +217,7 @@
   function exactValues(ctx) {
     var t = ctx.table;
     if (!t) return null;
-    return ctx.after.map(function (s) { return s.over ? 0 : s.r + t.wstar[t.index(key(s.rows, ctx.W))]; });
+    return ctx.after.map(function (s) { return s.over ? 0 : s.r + t.wstar[t.index(key(s.rows, ctx.N))]; });
   }
 
   var Engine = {

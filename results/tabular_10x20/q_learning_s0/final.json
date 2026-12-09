@@ -1,7 +1,7 @@
 {
  "method": "q_learning",
- "W": 10,
- "H": 20,
+ "N": 10,
+ "M": 20,
  "steps": 10000000,
  "episodes": 453260,
  "boards": 6953062,

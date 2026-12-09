@@ -36,16 +36,16 @@ import tabular
 
 
 @njit(cache=True)
-def td_linear(w, W, H, cells, max_steps, alpha, eps, max_len):
+def td_linear(w, N, M, cells, max_steps, alpha, eps, max_len):
     """Semi-gradient TD(0) on afterstates for max_steps pieces.
 
     Episodes in progress are not carried over between calls: each call
     starts from the empty board. Returns (steps, episodes finished)."""
     A = cells.shape[1]
     nf = w.shape[0]
-    full = (1 << W) - 1
-    rows = np.zeros(H, dtype=np.int64)
-    tmp = np.zeros(H, dtype=np.int64)
+    full = (1 << N) - 1
+    rows = np.zeros(M, dtype=np.int64)
+    tmp = np.zeros(M, dtype=np.int64)
     phi = np.zeros((A, nf))
     phi_b = np.zeros(nf)
     rew = np.zeros(A)
@@ -55,13 +55,13 @@ def td_linear(w, W, H, cells, max_steps, alpha, eps, max_len):
     episodes = 0
     while steps < max_steps:
         rows[:] = 0
-        features(rows, W, H, phi_b)
+        features(rows, N, M, phi_b)
         n = 0
         while n < max_len and steps < max_steps:
             steps += 1
             n += 1
             p = np.random.randint(2)
-            afterstates(rows, W, H, cells[p], phi, rew, over, tmp)
+            afterstates(rows, N, M, cells[p], phi, rew, over, tmp)
             for a in range(A):
                 q[a] = 0.0 if over[a] else rew[a] + dot(phi[a], w)
             target = q.max()
@@ -70,13 +70,13 @@ def td_linear(w, W, H, cells, max_steps, alpha, eps, max_len):
             if over[a]:
                 episodes += 1
                 break
-            drop(rows, H, full, cells[p, a])
+            drop(rows, M, full, cells[p, a])
             phi_b[:] = phi[a]
     return steps, episodes
 
 
 @njit(cache=True)
-def reinforce(theta, w, W, H, cells, max_steps, alpha_theta, alpha_w, max_len):
+def reinforce(theta, w, N, M, cells, max_steps, alpha_theta, alpha_w, max_len):
     """REINFORCE with baseline for about max_steps pieces (whole episodes).
 
     An episode longer than max_len pieces is cut there (its returns then
@@ -84,9 +84,9 @@ def reinforce(theta, w, W, H, cells, max_steps, alpha_theta, alpha_w, max_len):
     A = cells.shape[1]
     nf = w.shape[0]
     nx = theta.shape[0]
-    full = (1 << W) - 1
-    rows = np.zeros(H, dtype=np.int64)
-    tmp = np.zeros(H, dtype=np.int64)
+    full = (1 << N) - 1
+    rows = np.zeros(M, dtype=np.int64)
+    tmp = np.zeros(M, dtype=np.int64)
     phi = np.zeros((A, nf))
     rew = np.zeros(A)
     over = np.zeros(A, dtype=np.bool_)
@@ -103,9 +103,9 @@ def reinforce(theta, w, W, H, cells, max_steps, alpha_theta, alpha_w, max_len):
         rows[:] = 0
         T = 0
         while T < max_len:
-            features(rows, W, H, PB[T])
+            features(rows, N, M, PB[T])
             p = np.random.randint(2)
-            afterstates(rows, W, H, cells[p], phi, rew, over, tmp)
+            afterstates(rows, N, M, cells[p], phi, rew, over, tmp)
             softmax_x(phi, rew, over, X[T])
             softmax_probs(theta, X[T], probs)
             u = np.random.random()
@@ -121,7 +121,7 @@ def reinforce(theta, w, W, H, cells, max_steps, alpha_theta, alpha_w, max_len):
             T += 1
             if over[a]:
                 break
-            drop(rows, H, full, cells[p, a])
+            drop(rows, M, full, cells[p, a])
         steps += T
         episodes += 1
         G = 0.0
@@ -141,21 +141,21 @@ def reinforce(theta, w, W, H, cells, max_steps, alpha_theta, alpha_w, max_len):
 
 # --------------------------------------------- exact evaluation on tables
 
-def table_features(table, W, H):
+def table_features(table, N, M):
     """Features of every board of a dp table, shape (N, n_features)."""
     keys = table['keys']
-    nf = n_features(W)
+    nf = n_features(N)
     out = np.zeros((keys.size, nf))
-    _table_features(keys, W, H, out)
+    _table_features(keys, N, M, out)
     return out
 
 
 @njit(cache=True)
-def _table_features(keys, W, H, out):
-    rows = np.zeros(H, dtype=np.int64)
+def _table_features(keys, N, M, out):
+    rows = np.zeros(M, dtype=np.int64)
     for i in range(keys.shape[0]):
-        unpack(keys[i], W, H, rows)
-        features(rows, W, H, out[i])
+        unpack(keys[i], N, M, rows)
+        features(rows, N, M, out[i])
 
 
 def linear_policy_on_table(table, Phi, w):
@@ -179,7 +179,7 @@ def softmax_probs_on_table(table, Phi, theta):
 
 # ---------------------------------------------------------------- training
 
-def train(method, W, H, steps, alpha, eps=0.0, alpha_w=None, seed_=0,
+def train(method, N, M, steps, alpha, eps=0.0, alpha_w=None, seed_=0,
           n_checkpoints=30, table=None, eval_games=200, max_len=None,
           first=10_000):
     """Train td_linear or reinforce for `steps` pieces, with checkpoints.
@@ -187,14 +187,14 @@ def train(method, W, H, steps, alpha, eps=0.0, alpha_w=None, seed_=0,
     At each checkpoint the policy is evaluated exactly if a dp table is
     given (small boards), otherwise by Monte Carlo with eval_games games.
     Returns (curve, final, learned)."""
-    cells = placements(W)[0]
-    nf = n_features(W)
+    cells = placements(N)[0]
+    nf = n_features(N)
     if max_len is None:
         max_len = 100_000 if method == 'td_linear' else 20_000
     tabular.seed(seed_)
     w = np.zeros(nf)
     theta = np.zeros(nf + 2)
-    Phi = table_features(table, W, H) if table is not None else None
+    Phi = table_features(table, N, M) if table is not None else None
     curve = []
     done = 0
     episodes = 0
@@ -202,9 +202,9 @@ def train(method, W, H, steps, alpha, eps=0.0, alpha_w=None, seed_=0,
     for k, ck in enumerate(np.unique(np.geomspace(first, steps, n_checkpoints).astype(np.int64))):
         t0 = time.perf_counter()
         if method == 'td_linear':
-            s, e = td_linear(w, W, H, cells, int(ck - done), alpha, eps, max_len)
+            s, e = td_linear(w, N, M, cells, int(ck - done), alpha, eps, max_len)
         elif method == 'reinforce':
-            s, e = reinforce(theta, w, W, H, cells, int(ck - done), alpha,
+            s, e = reinforce(theta, w, N, M, cells, int(ck - done), alpha,
                              alpha_w if alpha_w is not None else alpha, max_len)
         else:
             raise ValueError(method)
@@ -212,7 +212,7 @@ def train(method, W, H, steps, alpha, eps=0.0, alpha_w=None, seed_=0,
         done += s
         episodes += e
         row = dict(steps=done, episodes=episodes)
-        row.update(evaluate(method, W, H, w, theta, table, Phi, eval_games,
+        row.update(evaluate(method, N, M, w, theta, table, Phi, eval_games,
                             seed=10_000 + k))
         # the test games reseed the random generator (the same test pieces
         # for every run): training goes on from a seed of its own, so that
@@ -225,14 +225,14 @@ def train(method, W, H, steps, alpha, eps=0.0, alpha_w=None, seed_=0,
             curve.append(row)
             break
         curve.append(row)
-    final = dict(method=method, W=W, H=H, steps=done, episodes=episodes,
+    final = dict(method=method, N=N, M=M, steps=done, episodes=episodes,
                  train_seconds=t_train, **{k: v for k, v in curve[-1].items()
                                            if k not in ('steps', 'episodes')})
     learned = dict(w=w.copy(), theta=theta.copy())
     return curve, final, learned
 
 
-def evaluate(method, W, H, w, theta, table=None, Phi=None, games=200, seed=0):
+def evaluate(method, N, M, w, theta, table=None, Phi=None, games=200, seed=0):
     """Expected rows of the learned policy: exact on a table, else Monte Carlo."""
     if not (np.isfinite(w).all() and np.isfinite(theta).all()):
         return dict(value=float('nan'))
@@ -245,7 +245,7 @@ def evaluate(method, W, H, w, theta, table=None, Phi=None, games=200, seed=0):
             v = dp.evaluate_policy(nxt, rew, softmax_probs_on_table(table, Phi, theta), tol=1e-8)[0]
         return dict(value=float(v), ratio=float(v / table['Wstar'][0]))
     if method == 'td_linear':
-        r = simulate.monte_carlo(simulate.LINEAR, W, H, games, seed, weights=w)
+        r = simulate.monte_carlo(simulate.LINEAR, N, M, games, seed, weights=w)
     else:
-        r = simulate.monte_carlo(simulate.SOFTMAX, W, H, games, seed, weights=theta)
+        r = simulate.monte_carlo(simulate.SOFTMAX, N, M, games, seed, weights=theta)
     return dict(value=r['mean'], ci95=r['ci95'], pieces=r['pieces'], capped=r['capped'])

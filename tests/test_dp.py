@@ -10,37 +10,37 @@ import simulate
 
 
 @lru_cache(None)
-def table(H):
-    keys, nxt, rew = dp.build_table(6, H)
+def table(M):
+    keys, nxt, rew = dp.build_table(6, M)
     Wstar, deltas = dp.value_iteration(nxt, rew)
     pol = dp.greedy_from_W(Wstar, nxt, rew)
     return dict(keys=keys, nxt=nxt, rew=rew, Wstar=Wstar, deltas=deltas, pol=pol)
 
 
-@pytest.mark.parametrize('H, boards, value', [
+@pytest.mark.parametrize('M, boards, value', [
     (3, 330, 2.3046875),          # first feasibility script: 660 states, 2.30
     (4, 6_349, 4.328971164),      # 12,698 states, 4.33
     (5, 91_658, 7.426176286),     # 183,316 states, 7.43
 ])
-def test_known_values(H, boards, value):
-    t = table(H)
+def test_known_values(M, boards, value):
+    t = table(M)
     assert t['keys'].size == boards
     assert t['keys'][0] == 0
     assert abs(t['Wstar'][0] - value) < 1e-8
 
 
-@pytest.mark.parametrize('H', [3, 4, 5])
-def test_bellman_fixed_point(H):
-    t = table(H)
+@pytest.mark.parametrize('M', [3, 4, 5])
+def test_bellman_fixed_point(M):
+    t = table(M)
     out = np.zeros_like(t['Wstar'])
     residual = dp._bellman(t['Wstar'], t['nxt'], t['rew'], out)
     assert residual < 1e-9
     assert (t['Wstar'] >= 0).all()
 
 
-@pytest.mark.parametrize('H', [3, 4, 5])
-def test_every_policy_terminates(H):
-    assert dp.safe_set(table(H)['nxt']).size == 0
+@pytest.mark.parametrize('M', [3, 4, 5])
+def test_every_policy_terminates(M):
+    assert dp.safe_set(table(M)['nxt']).size == 0
 
 
 def test_safe_set_detects_an_endless_game():
@@ -51,9 +51,9 @@ def test_safe_set_detects_an_endless_game():
     assert dp.safe_set(nxt).size == 0
 
 
-@pytest.mark.parametrize('H', [3, 4])
-def test_policy_evaluation_of_the_optimal_policy(H):
-    t = table(H)
+@pytest.mark.parametrize('M', [3, 4])
+def test_policy_evaluation_of_the_optimal_policy(M):
+    t = table(M)
     V = dp.evaluate_policy(t['nxt'], t['rew'], t['pol'])
     assert np.allclose(V, t['Wstar'], atol=1e-8)
     # the same policy written as probabilities

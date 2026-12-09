@@ -1,6 +1,6 @@
 """SZ-Tetris rules: pieces, placements, the drop, the features.
 
-A board of width W and height H is an array of H row bitmasks (row 0 at
+A board with M rows and N columns is an array of M row bitmasks (row 0 at
 the bottom, bit c = column c). Rules (see the README):
 
 - the current piece is S or Z; the player chooses an orientation and a
@@ -40,20 +40,20 @@ SHAPES = (
 )
 
 
-def n_placements(W):
-    """Placements per piece: W-2 columns flat, W-1 upright."""
-    return (W - 2) + (W - 1)
+def n_placements(N):
+    """Placements per piece: N-2 columns flat, N-1 upright."""
+    return (N - 2) + (N - 1)
 
 
-def placements(W):
-    """All placements on a board of width W.
+def placements(N):
+    """All placements on a board with N columns.
 
     Returns cells[piece, a, k] = (x, dy) of the k-th cell, and for each
     placement a its orientation (0 flat, 1 upright) and leftmost column.
-    The order is the same for S and Z: flat columns 0..W-3, then upright
-    columns 0..W-2.
+    The order is the same for S and Z: flat columns 0..N-3, then upright
+    columns 0..N-2.
     """
-    A = n_placements(W)
+    A = n_placements(N)
     cells = np.zeros((2, A, 4, 2), dtype=np.int64)
     orient = np.zeros(A, dtype=np.int64)
     column = np.zeros(A, dtype=np.int64)
@@ -62,7 +62,7 @@ def placements(W):
         for o in range(2):
             shape = SHAPES[p][o]
             width = 1 + max(dx for dx, _ in shape)
-            for x in range(W - width + 1):
+            for x in range(N - width + 1):
                 for k, (dx, dy) in enumerate(shape):
                     cells[p, a, k] = (x + dx, dy)
                 orient[a] = o
@@ -72,98 +72,98 @@ def placements(W):
 
 
 @njit(cache=True)
-def _fits(rows, H, cells, y):
+def _fits(rows, M, cells, y):
     for k in range(4):
         r = y + cells[k, 1]
-        if r < H and (rows[r] >> cells[k, 0]) & 1:
+        if r < M and (rows[r] >> cells[k, 0]) & 1:
             return False
     return True
 
 
 @njit(cache=True)
-def landing_row(rows, H, cells):
+def landing_row(rows, M, cells):
     """Row of the piece's bottom after dropping it straight down."""
-    y = H
-    while y > 0 and _fits(rows, H, cells, y - 1):
+    y = M
+    while y > 0 and _fits(rows, M, cells, y - 1):
         y -= 1
     return y
 
 
 @njit(cache=True)
-def drop(rows, H, full, cells):
+def drop(rows, M, full, cells):
     """Drop a piece in place. Returns the rows cleared, or GAME_OVER.
 
     rows: the board (modified in place, unchanged on game over);
-    full: the bitmask of a full row, 2**W - 1;
+    full: the bitmask of a full row, 2**N - 1;
     cells: the (4, 2) cells of the placement.
     """
-    y = landing_row(rows, H, cells)
+    y = landing_row(rows, M, cells)
     for k in range(4):
-        if y + cells[k, 1] >= H:
+        if y + cells[k, 1] >= M:
             return GAME_OVER
     for k in range(4):
         rows[y + cells[k, 1]] |= 1 << cells[k, 0]
     kept = 0
-    for r in range(H):
+    for r in range(M):
         if rows[r] != full:
             rows[kept] = rows[r]
             kept += 1
-    for r in range(kept, H):
+    for r in range(kept, M):
         rows[r] = 0
-    return H - kept
+    return M - kept
 
 
 @njit(cache=True)
-def pack(rows, W):
-    """Board -> integer key (row r in bits W*r .. W*r+W-1); needs W*H <= 63."""
+def pack(rows, N):
+    """Board -> integer key (row r in bits N*r .. N*r+N-1); needs N*M <= 63."""
     key = 0
     for r in range(rows.shape[0]):
-        key |= np.int64(rows[r]) << (W * r)
+        key |= np.int64(rows[r]) << (N * r)
     return key
 
 
 @njit(cache=True)
-def unpack(key, W, H, rows):
-    mask = (1 << W) - 1
-    for r in range(H):
-        rows[r] = (key >> (W * r)) & mask
+def unpack(key, N, M, rows):
+    mask = (1 << N) - 1
+    for r in range(M):
+        rows[r] = (key >> (N * r)) & mask
 
 
 # ---------------------------------------------------------------- features
 # Bertsekas and Tsitsiklis (1996) features for Tetris: column heights,
 # absolute differences of neighbouring heights, maximum height, holes
 # (empty cells below the top of their column), and a constant.
-# Heights and holes are divided by H so that all features are O(1).
+# Heights and holes are divided by M so that all features are O(1).
 
-def n_features(W):
-    return W + (W - 1) + 1 + 1 + 1
+def n_features(N):
+    return N + (N - 1) + 1 + 1 + 1
 
 
 @njit(cache=True)
-def features(rows, W, H, out):
-    """Write the features of the board into out (length n_features(W))."""
+def features(rows, N, M, out):
+    """Write the features of the board into out (length n_features(N))."""
     hmax = 0
     holes = 0
-    for c in range(W):
+    for c in range(N):
         h = 0
-        for r in range(H - 1, -1, -1):
+        for r in range(M - 1, -1, -1):
             if (rows[r] >> c) & 1:
                 h = r + 1
                 break
         for r in range(h):
             if not (rows[r] >> c) & 1:
                 holes += 1
-        out[c] = h / H
+        out[c] = h / M
         if h > hmax:
             hmax = h
-    for c in range(W - 1):
-        out[W + c] = abs(out[c] - out[c + 1])
-    out[2 * W - 1] = hmax / H
-    out[2 * W] = holes / H
-    out[2 * W + 1] = 1.0
+    for c in range(N - 1):
+        out[N + c] = abs(out[c] - out[c + 1])
+    out[2 * N - 1] = hmax / M
+    out[2 * N] = holes / M
+    out[2 * N + 1] = 1.0
 
 
-def heuristic_weights(W, H):
+def heuristic_weights(N, M):
     """A hand-made cost-to-go on the same features, fixed in advance (not tuned):
 
       J~(b) = C - ( holes + 0.5 * sum_c |h_c - h_c+1| + 0.1 * sum_c h_c )   (in cells)
@@ -171,38 +171,38 @@ def heuristic_weights(W, H):
       holes      a hole cannot be filled until every row above it is cleared
       steps      S and Z land without a hole only on a step of the right
                  shape; big steps leave no such place
-      heights    the distance to game over (a cleared row lowers the sum by W)
-      C = 2WH    larger than any penalty, so every board is worth more than
+      heights    the distance to game over (a cleared row lowers the sum by N)
+      C = 2MN    larger than any penalty, so every board is worth more than
                  game over (worth 0, as W(game over) = 0); the same for every
                  placement, so it changes no other choice
 
     Played as the one-step look-ahead max_u [ r + J~(b') ] (Bertsekas,
     approximation in value space), the same rule as linear TD with learned
-    weights. The features are divided by H, so the weights are multiplied by H.
+    weights. The features are divided by M, so the weights are multiplied by M.
     """
-    w = np.zeros(n_features(W))
-    w[:W] = -0.1 * H                # column heights
-    w[W:2 * W - 1] = -0.5 * H       # |height differences|
-    w[2 * W] = -1.0 * H             # holes
-    w[2 * W + 1] = 2.0 * W * H      # constant C
+    w = np.zeros(n_features(N))
+    w[:N] = -0.1 * M                # column heights
+    w[N:2 * N - 1] = -0.5 * M       # |height differences|
+    w[2 * N] = -1.0 * M             # holes
+    w[2 * N + 1] = 2.0 * N * M      # constant C
     return w
 
 
-def board_to_text(rows, W):
+def board_to_text(rows, N):
     """Board as text, top row first (for debugging and tests)."""
     lines = []
     for r in range(len(rows) - 1, -1, -1):
         lines.append(''.join('#' if (int(rows[r]) >> c) & 1 else '.'
-                             for c in range(W)))
+                             for c in range(N)))
     return '\n'.join(lines)
 
 
-def board_from_text(text, W):
+def board_from_text(text, N):
     """Inverse of board_to_text."""
     lines = [ln.strip() for ln in text.strip().split('\n')]
     rows = np.zeros(len(lines), dtype=np.int64)
     for i, ln in enumerate(reversed(lines)):
-        assert len(ln) == W
+        assert len(ln) == N
         rows[i] = sum(1 << c for c, ch in enumerate(ln) if ch == '#')
     return rows
 

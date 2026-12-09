@@ -19,7 +19,7 @@ import tabular_hash
 
 
 def best_setting(method):
-    c = load_json(RESULTS / 'tabular' / 'final' / f'{method}_H5_s0' / 'config.json')
+    c = load_json(RESULTS / 'tabular' / 'final' / f'{method}_6x5_s0' / 'config.json')
     return c['alpha'], c['eps'], c['q0']
 
 

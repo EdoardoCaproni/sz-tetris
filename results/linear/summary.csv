@@ -1,4 +1,4 @@
-method,W,H,steps,episodes,train_seconds,value,ci95,pieces,capped,games,alpha,alpha_w,eps,seed,eval_games,final_games,ratio
+method,N,M,steps,episodes,train_seconds,value,ci95,pieces,capped,games,alpha,alpha_w,eps,seed,eval_games,final_games,ratio
 td_linear,6,5,20000000,1626124,121.75958470115438,4.864709930583433,,,,,0.001,0.01,0.01,0,200,2000,0.6550760099278364
 td_linear,6,5,20000000,1626202,126.30079219979234,4.8150772944780265,,,,,0.001,0.01,0.01,1,200,2000,0.6483925386240849
 td_linear,6,5,20000000,1625939,123.50153249991126,5.597770879291719,,,,,0.001,0.01,0.01,2,200,2000,0.7537891188626061

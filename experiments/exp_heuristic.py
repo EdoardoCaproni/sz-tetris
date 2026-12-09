@@ -20,19 +20,19 @@ from tetris import heuristic_weights
 def main():
     opt = args(heights=[3, 4, 5, 6], games=100_000)
     out = {}
-    for H in opt['heights']:
-        t = dp.solve(6, H)
+    for M in opt['heights']:
+        t = dp.solve(6, M)
         nxt, rew = t['nxt'], t['rew']
-        w = heuristic_weights(6, H)
-        pol = linear.linear_policy_on_table(t, linear.table_features(t, 6, H), w)
+        w = heuristic_weights(6, M)
+        pol = linear.linear_policy_on_table(t, linear.table_features(t, 6, M), w)
         v = float(dp.evaluate_policy(nxt, rew, pol)[0])
         occ = dp.occupancy(nxt, pol)
         row = dict(value=v, ratio=v / float(t['Wstar'][0]),
                    pieces=float(dp.expected_pieces(nxt, rew, pol)[0]),
                    agreement=dp.agreement(t['Wstar'], nxt, rew, pol, occ),
                    weights=w.tolist())
-        out[f'6x{H}'] = row
-        print(f"6x{H}: {v:.4f} rows ({100 * row['ratio']:.1f}% of the optimum), "
+        out[f'6x{M}'] = row
+        print(f"6x{M}: {v:.4f} rows ({100 * row['ratio']:.1f}% of the optimum), "
               f"{row['pieces']:.2f} pieces, agreement {100 * row['agreement']:.1f}%")
     w = heuristic_weights(10, 20)
     r = simulate.monte_carlo(simulate.LINEAR, 10, 20, opt['games'], seed=7, weights=w)

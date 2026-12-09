@@ -8,17 +8,17 @@ const E = require(path.join(__dirname, '..', 'viewer', 'engine.js'));
 const cases = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 let bad = 0;
 for (const c of cases) {
-  const pl = E.placements(c.W);
-  const full = (1 << c.W) - 1;
-  if (c.key !== undefined && E.key(c.rows, c.W) !== c.key) { bad++; console.log('key', c); }
-  const f = E.features(c.rows, c.W, c.H);
+  const pl = E.placements(c.N);
+  const full = (1 << c.N) - 1;
+  if (c.key !== undefined && E.key(c.rows, c.N) !== c.key) { bad++; console.log('key', c); }
+  const f = E.features(c.rows, c.N, c.M);
   for (let i = 0; i < f.length; i++) {
     if (Math.abs(f[i] - c.features[i]) > 1e-12) { bad++; console.log('feature', i, c); break; }
   }
   for (let p = 0; p < 2; p++) {
     for (let a = 0; a < pl.A; a++) {
       const rows = c.rows.slice();
-      const r = E.drop(rows, c.H, full, pl.cells[p][a]);
+      const r = E.drop(rows, c.M, full, pl.cells[p][a]);
       const exp = c.results[p][a];
       if (r !== exp.cleared || (r !== E.GAME_OVER && rows.join() !== exp.rows.join())) {
         bad++; console.log('drop', p, a, r, rows, exp);

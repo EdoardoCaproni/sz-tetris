@@ -42,43 +42,43 @@ CACHE = Path(__file__).resolve().parent.parent / 'results' / 'dp_cache'
 # ------------------------------------------------------------ the table
 
 @njit(cache=True)
-def _expand(keys, W, H, cells):
+def _expand(keys, N, M, cells):
     """Successor key (or -1) and reward of every placement of every board."""
     n = keys.shape[0]
     A = cells.shape[1]
-    full = (1 << W) - 1
+    full = (1 << N) - 1
     out = np.empty((n, 2, A), dtype=np.int64)
     rew = np.zeros((n, 2, A), dtype=np.int8)
-    rows = np.zeros(H, dtype=np.int64)
+    rows = np.zeros(M, dtype=np.int64)
     for i in range(n):
         for p in range(2):
             for a in range(A):
-                unpack(keys[i], W, H, rows)
-                c = drop(rows, H, full, cells[p, a])
+                unpack(keys[i], N, M, rows)
+                c = drop(rows, M, full, cells[p, a])
                 if c == GAME_OVER:
                     out[i, p, a] = -1
                 else:
-                    out[i, p, a] = pack(rows, W)
+                    out[i, p, a] = pack(rows, N)
                     rew[i, p, a] = c
     return out, rew
 
 
-def build_table(W, H, verbose=False):
+def build_table(N, M, verbose=False):
     """Breadth-first search of the boards reachable from the empty board."""
-    assert W * H <= 63
-    cells = placements(W)[0]
+    assert N * M <= 63
+    cells = placements(N)[0]
     t0 = time.perf_counter()
     known = np.zeros(1, dtype=np.int64)
     frontier = known
     while frontier.size:
-        succ, _ = _expand(frontier, W, H, cells)
+        succ, _ = _expand(frontier, N, M, cells)
         cand = np.unique(succ[succ >= 0])
         frontier = np.setdiff1d(cand, known, assume_unique=True)
         known = np.union1d(known, frontier)
-    succ, rew = _expand(known, W, H, cells)
+    succ, rew = _expand(known, N, M, cells)
     nxt = np.where(succ >= 0, np.searchsorted(known, succ), -1).astype(np.int32)
     if verbose:
-        print(f'{W}x{H}: {known.size:,} boards, {time.perf_counter() - t0:.1f} s')
+        print(f'{N}x{M}: {known.size:,} boards, {time.perf_counter() - t0:.1f} s')
     return known, nxt, rew
 
 
@@ -87,9 +87,9 @@ def build_table(W, H, verbose=False):
 @njit(cache=True)
 def _bellman(Wv, nxt, rew, out):
     """One sweep of the afterstate Bellman operator; returns the sup-norm change."""
-    N, _, A = nxt.shape
+    n_boards, _, A = nxt.shape
     delta = 0.0
-    for i in range(N):
+    for i in range(n_boards):
         total = 0.0
         for p in range(2):
             best = 0.0          # every placement is allowed; losing is worth 0
@@ -114,9 +114,9 @@ def value_iteration(nxt, rew, tol=1e-10, max_sweeps=100_000):
     reward with a termination state (deck 11): convergence needs every
     policy to reach game over with probability 1, see safe_set.
     """
-    N = nxt.shape[0]
-    Wv = np.zeros(N)
-    new = np.zeros(N)
+    n_boards = nxt.shape[0]
+    Wv = np.zeros(n_boards)
+    new = np.zeros(n_boards)
     deltas = []
     for _ in range(max_sweeps):
         d = _bellman(Wv, nxt, rew, new)
@@ -146,9 +146,9 @@ def greedy_from_W(Wv, nxt, rew):
     A losing placement is worth 0, like a placement that does not lose
     but leads to a board of value 0; on that tie the one that does not
     lose is preferred (same value, one more piece on the board)."""
-    N, _, A = nxt.shape
-    pol = np.zeros((N, 2), dtype=np.int8)
-    for i in range(N):
+    n_boards, _, A = nxt.shape
+    pol = np.zeros((n_boards, 2), dtype=np.int8)
+    for i in range(n_boards):
         for p in range(2):
             best = -1.0
             for a in range(A):
@@ -173,14 +173,14 @@ def safe_set(nxt):
     probability, so every policy reaches game over with probability 1
     (assumption A3 of the total-cost setting, deck 11).
     """
-    N = nxt.shape[0]
-    alive = np.ones(N + 1, dtype=bool)
-    alive[N] = False                    # slot N = game over
-    idx = np.where(nxt >= 0, nxt, N)
+    n_boards = nxt.shape[0]
+    alive = np.ones(n_boards + 1, dtype=bool)
+    alive[n_boards] = False                    # slot N = game over
+    idx = np.where(nxt >= 0, nxt, n_boards)
     while True:
         new = np.append(alive[idx].any(axis=2).all(axis=1), False)
         if (new == alive).all():
-            return np.flatnonzero(alive[:N])
+            return np.flatnonzero(alive[:n_boards])
         alive = new
 
 
@@ -188,9 +188,9 @@ def safe_set(nxt):
 
 @njit(cache=True)
 def _eval_sweep(V, nxt, rew, probs_or_pol, deterministic, out, count_pieces):
-    N, _, A = nxt.shape
+    n_boards, _, A = nxt.shape
     delta = 0.0
-    for i in range(N):
+    for i in range(n_boards):
         total = 0.0
         for p in range(2):
             if deterministic:
@@ -219,9 +219,9 @@ def _evaluate(nxt, rew, policy, count_pieces, tol, max_sweeps):
     else:                               # stochastic: probabilities (N, 2, A)
         arr = policy.astype(np.float64)
         det = False
-    N = nxt.shape[0]
-    V = np.zeros(N)
-    new = np.zeros(N)
+    n_boards = nxt.shape[0]
+    V = np.zeros(n_boards)
+    new = np.zeros(n_boards)
     for _ in range(max_sweeps):
         d = _eval_sweep(V, nxt, rew, arr, det, new, count_pieces)
         V, new = new, V
@@ -248,9 +248,9 @@ def expected_pieces(nxt, rew, policy, tol=1e-10, max_sweeps=100_000):
 
 @njit(cache=True)
 def _occ_step(pi_t, nxt, pol, out):
-    N = nxt.shape[0]
+    n_boards = nxt.shape[0]
     out[:] = 0.0
-    for i in range(N):
+    for i in range(n_boards):
         m = pi_t[i]
         if m > 0.0:
             for p in range(2):
@@ -266,11 +266,11 @@ def occupancy(nxt, pol, tol=1e-12, max_steps=1_000_000):
     pi_{t+1}(j) = sum_i pi_t(i) P(i -> j), summed over t. The chain is
     absorbing (game over), so the mass left on the boards goes to zero.
     """
-    N = nxt.shape[0]
-    pi_t = np.zeros(N)
+    n_boards = nxt.shape[0]
+    pi_t = np.zeros(n_boards)
     pi_t[0] = 1.0
     visits = pi_t.copy()
-    new = np.zeros(N)
+    new = np.zeros(n_boards)
     pol = pol.astype(np.int64)
     for _ in range(max_steps):
         _occ_step(pi_t, nxt, pol, new)
@@ -288,9 +288,9 @@ def tie_random_probs(score, nxt):
     Used for the baselines: random (score 0 everywhere) and greedy
     (score = rows cleared now, with losing placements put last).
     """
-    N, _, A = nxt.shape
-    probs = np.zeros((N, 2, A))
-    for i in range(N):
+    n_boards, _, A = nxt.shape
+    probs = np.zeros((n_boards, 2, A))
+    for i in range(n_boards):
         for p in range(2):
             best = -1e300
             for a in range(A):
@@ -326,7 +326,7 @@ def baseline_probs(nxt, rew, name):
 def agreement(Wstar, nxt, rew, pol, weights, tol=1e-9):
     """Fraction of (board, piece), weighted by weights[board], where pol
     picks a placement that is optimal (within tol of the best r + W*)."""
-    N, _, A = nxt.shape
+    n_boards, _, A = nxt.shape
     q = rew + np.where(nxt >= 0, Wstar[np.maximum(nxt, 0)], 0.0)
     q = np.where(nxt >= 0, q, 0.0)
     best = q.max(axis=2)
@@ -337,14 +337,14 @@ def agreement(Wstar, nxt, rew, pol, weights, tol=1e-9):
 
 # ---------------------------------------------------------------- cache
 
-def solve(W, H, verbose=False):
+def solve(N, M, verbose=False):
     """Table, optimal W* and optimal policy, cached in results/dp_cache."""
-    path = CACHE / f'W{W}H{H}.npz'
+    path = CACHE / f'{N}x{M}.npz'
     if path.exists():
         d = np.load(path)
         return dict(keys=d['keys'], nxt=d['nxt'], rew=d['rew'],
                     Wstar=d['Wstar'], deltas=d['deltas'], pol=d['pol'])
-    keys, nxt, rew = build_table(W, H, verbose)
+    keys, nxt, rew = build_table(N, M, verbose)
     t0 = time.perf_counter()
     Wstar, deltas = value_iteration(nxt, rew)
     if verbose:

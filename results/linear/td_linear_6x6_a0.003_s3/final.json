@@ -1,7 +1,7 @@
 {
  "method": "td_linear",
- "W": 6,
- "H": 6,
+ "N": 6,
+ "M": 6,
  "steps": 20000000,
  "episodes": 1358578,
  "train_seconds": 42.73285320121795,

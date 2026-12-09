@@ -30,28 +30,28 @@ LOSE = -1e-12         # a losing placement, when testing the greedy policy
 
 
 @njit(cache=True)
-def key_of(rows, W, H):
-    """The exact board as 4 integers (63 // W rows of W bits in each)."""
-    rpw = 63 // W
+def key_of(rows, N, M):
+    """The exact board as 4 integers (63 // N rows of N bits in each)."""
+    rpw = 63 // N
     k = np.zeros(4, dtype=np.int64)
-    for r in range(H):
-        k[r // rpw] |= rows[r] << (W * (r % rpw))
+    for r in range(M):
+        k[r // rpw] |= rows[r] << (N * (r % rpw))
     return (k[0], k[1], k[2], k[3])
 
 
 @njit(cache=True)
-def lookup(d, rows, W, H):
+def lookup(d, rows, N, M):
     """Index of the board, -1 if it is not in the table."""
-    k = key_of(rows, W, H)
+    k = key_of(rows, N, M)
     if k in d:
         return d[k]
     return -1
 
 
 @njit(cache=True)
-def index_of(d, rows, W, H):
+def index_of(d, rows, N, M):
     """Index of the board, added to the table if new."""
-    k = key_of(rows, W, H)
+    k = key_of(rows, N, M)
     if k in d:
         return d[k]
     i = len(d)
@@ -62,11 +62,11 @@ def index_of(d, rows, W, H):
 # ------------------------------------------------------------- Monte Carlo
 
 @njit(cache=True)
-def mc_control(Q, C, d, W, H, cells, max_steps, eps, max_len, room):
+def mc_control(Q, C, d, N, M, cells, max_steps, eps, max_len, room):
     """As tabular.mc_control. Stops after max_steps pieces (whole episodes)
     or when fewer than `room` free places are left in Q. Returns (steps, episodes)."""
-    full = (1 << W) - 1
-    rows = np.zeros(H, dtype=np.int64)
+    full = (1 << N) - 1
+    rows = np.zeros(M, dtype=np.int64)
     eb = np.zeros(max_len, dtype=np.int64)
     ep = np.zeros(max_len, dtype=np.int64)
     ea = np.zeros(max_len, dtype=np.int64)
@@ -75,12 +75,12 @@ def mc_control(Q, C, d, W, H, cells, max_steps, eps, max_len, room):
     episodes = 0
     while steps < max_steps and len(d) + room < Q.shape[0]:
         rows[:] = 0
-        b = index_of(d, rows, W, H)
+        b = index_of(d, rows, N, M)
         T = 0
         while T < max_len:
             p = np.random.randint(2)
             a = eps_greedy(Q[b, p], eps)
-            c = drop(rows, H, full, cells[p, a])
+            c = drop(rows, M, full, cells[p, a])
             eb[T] = b
             ep[T] = p
             ea[T] = a
@@ -88,7 +88,7 @@ def mc_control(Q, C, d, W, H, cells, max_steps, eps, max_len, room):
             T += 1
             if c == GAME_OVER:
                 break
-            b = index_of(d, rows, W, H)
+            b = index_of(d, rows, N, M)
         steps += T
         episodes += 1
         G = 0.0
@@ -103,23 +103,23 @@ def mc_control(Q, C, d, W, H, cells, max_steps, eps, max_len, room):
 # ---------------------------------------------------- one-step TD control
 
 @njit(cache=True)
-def sarsa(Q, d, W, H, cells, max_steps, alpha, eps, room):
-    full = (1 << W) - 1
-    rows = np.zeros(H, dtype=np.int64)
+def sarsa(Q, d, N, M, cells, max_steps, alpha, eps, room):
+    full = (1 << N) - 1
+    rows = np.zeros(M, dtype=np.int64)
     steps = 0
     episodes = 0
     while steps < max_steps and len(d) + room < Q.shape[0]:
         rows[:] = 0
-        b = index_of(d, rows, W, H)
+        b = index_of(d, rows, N, M)
         p = np.random.randint(2)
         a = eps_greedy(Q[b, p], eps)
         while True:
             steps += 1
-            c = drop(rows, H, full, cells[p, a])
+            c = drop(rows, M, full, cells[p, a])
             if c == GAME_OVER:                          # terminal: Q(S', .) = 0
                 Q[b, p, a] += alpha * (0.0 - Q[b, p, a])
                 break
-            j = index_of(d, rows, W, H)
+            j = index_of(d, rows, N, M)
             p2 = np.random.randint(2)
             a2 = eps_greedy(Q[j, p2], eps)
             Q[b, p, a] += alpha * (c + Q[j, p2, a2] - Q[b, p, a])
@@ -129,23 +129,23 @@ def sarsa(Q, d, W, H, cells, max_steps, alpha, eps, room):
 
 
 @njit(cache=True)
-def q_learning(Q, d, W, H, cells, max_steps, alpha, eps, room):
-    full = (1 << W) - 1
-    rows = np.zeros(H, dtype=np.int64)
+def q_learning(Q, d, N, M, cells, max_steps, alpha, eps, room):
+    full = (1 << N) - 1
+    rows = np.zeros(M, dtype=np.int64)
     steps = 0
     episodes = 0
     while steps < max_steps and len(d) + room < Q.shape[0]:
         rows[:] = 0
-        b = index_of(d, rows, W, H)
+        b = index_of(d, rows, N, M)
         p = np.random.randint(2)
         while True:
             steps += 1
             a = eps_greedy(Q[b, p], eps)
-            c = drop(rows, H, full, cells[p, a])
+            c = drop(rows, M, full, cells[p, a])
             if c == GAME_OVER:
                 Q[b, p, a] += alpha * (0.0 - Q[b, p, a])
                 break
-            j = index_of(d, rows, W, H)
+            j = index_of(d, rows, N, M)
             p2 = np.random.randint(2)                   # S' = (j, p2)
             Q[b, p, a] += alpha * (c + Q[j, p2].max() - Q[b, p, a])
             b, p = j, p2
@@ -154,23 +154,23 @@ def q_learning(Q, d, W, H, cells, max_steps, alpha, eps, room):
 
 
 @njit(cache=True)
-def expected_sarsa(Q, d, W, H, cells, max_steps, alpha, eps, room):
-    full = (1 << W) - 1
-    rows = np.zeros(H, dtype=np.int64)
+def expected_sarsa(Q, d, N, M, cells, max_steps, alpha, eps, room):
+    full = (1 << N) - 1
+    rows = np.zeros(M, dtype=np.int64)
     steps = 0
     episodes = 0
     while steps < max_steps and len(d) + room < Q.shape[0]:
         rows[:] = 0
-        b = index_of(d, rows, W, H)
+        b = index_of(d, rows, N, M)
         p = np.random.randint(2)
         while True:
             steps += 1
             a = eps_greedy(Q[b, p], eps)
-            c = drop(rows, H, full, cells[p, a])
+            c = drop(rows, M, full, cells[p, a])
             if c == GAME_OVER:
                 Q[b, p, a] += alpha * (0.0 - Q[b, p, a])
                 break
-            j = index_of(d, rows, W, H)
+            j = index_of(d, rows, N, M)
             p2 = np.random.randint(2)
             q2 = Q[j, p2]
             expected = (1.0 - eps) * q2.max() + eps * q2.mean()
@@ -183,34 +183,34 @@ def expected_sarsa(Q, d, W, H, cells, max_steps, alpha, eps, room):
 # ------------------------------------------------------ TD(0) on afterstates
 
 @njit(cache=True)
-def td_afterstate(Wv, d, W, H, cells, max_steps, alpha, eps, q0, room):
-    full = (1 << W) - 1
+def td_afterstate(Wv, d, N, M, cells, max_steps, alpha, eps, q0, room):
+    full = (1 << N) - 1
     A = cells.shape[1]
-    rows = np.zeros(H, dtype=np.int64)
-    tmp = np.zeros(H, dtype=np.int64)
+    rows = np.zeros(M, dtype=np.int64)
+    tmp = np.zeros(M, dtype=np.int64)
     q = np.zeros(A)
     steps = 0
     episodes = 0
     while steps < max_steps and len(d) + room < Wv.shape[0]:
         rows[:] = 0
-        b = index_of(d, rows, W, H)                     # the empty board
+        b = index_of(d, rows, N, M)                     # the empty board
         while True:
             steps += 1
             p = np.random.randint(2)                    # the next piece is drawn
             for a in range(A):
                 tmp[:] = rows
-                c = drop(tmp, H, full, cells[p, a])
+                c = drop(tmp, M, full, cells[p, a])
                 if c == GAME_OVER:
                     q[a] = 0.0
                 else:
-                    j = lookup(d, tmp, W, H)
+                    j = lookup(d, tmp, N, M)
                     q[a] = c + (Wv[j] if j >= 0 else q0)
             Wv[b] += alpha * (q.max() - Wv[b])          # sample of the Bellman eq.
             a = eps_greedy(q, eps)                      # the move actually played
-            c = drop(rows, H, full, cells[p, a])
+            c = drop(rows, M, full, cells[p, a])
             if c == GAME_OVER:
                 break
-            b = index_of(d, rows, W, H)
+            b = index_of(d, rows, N, M)
         episodes += 1
     return steps, episodes
 
@@ -218,16 +218,16 @@ def td_afterstate(Wv, d, W, H, cells, max_steps, alpha, eps, q0, room):
 # ------------------------------------------------- testing the greedy policy
 
 @njit(cache=True)
-def play_greedy(is_q, Q, Wv, d, W, H, cells, games, q0, max_pieces):
+def play_greedy(is_q, Q, Wv, d, N, M, cells, games, q0, max_pieces):
     """Play games with the greedy policy of the table (ties at random: on a
     board not in the table every placement ties). Q methods: argmax Q(b,p,.);
     TD(0) on afterstates: argmax r + W(b'), a losing placement last.
     Returns rows and pieces per game, the boards met that were in the
     table, and the boards met. (Q or Wv is unused, as is_q says.)"""
-    full = (1 << W) - 1
+    full = (1 << N) - 1
     A = cells.shape[1]
-    rows = np.zeros(H, dtype=np.int64)
-    tmp = np.zeros(H, dtype=np.int64)
+    rows = np.zeros(M, dtype=np.int64)
+    tmp = np.zeros(M, dtype=np.int64)
     q = np.zeros(A)
     out_rows = np.zeros(games, dtype=np.int64)
     out_pieces = np.zeros(games, dtype=np.int64)
@@ -239,7 +239,7 @@ def play_greedy(is_q, Q, Wv, d, W, H, cells, games, q0, max_pieces):
         n = 0
         while n < max_pieces:
             p = np.random.randint(2)
-            b = lookup(d, rows, W, H)
+            b = lookup(d, rows, N, M)
             if b >= 0:
                 known += 1
             decisions += 1
@@ -248,14 +248,14 @@ def play_greedy(is_q, Q, Wv, d, W, H, cells, games, q0, max_pieces):
                     q[a] = Q[b, p, a] if b >= 0 else q0
                     continue
                 tmp[:] = rows                           # max_a r + W(b'_a)
-                c = drop(tmp, H, full, cells[p, a])
+                c = drop(tmp, M, full, cells[p, a])
                 if c == GAME_OVER:
                     q[a] = LOSE
                 else:
-                    j = lookup(d, tmp, W, H)
+                    j = lookup(d, tmp, N, M)
                     q[a] = c + (Wv[j] if j >= 0 else q0)
             a = argmax_random(q)
-            c = drop(rows, H, full, cells[p, a])
+            c = drop(rows, M, full, cells[p, a])
             if c == GAME_OVER:
                 break
             total += c
@@ -273,26 +273,26 @@ def _grow(x, n, fill):
     return out
 
 
-def evaluate(method, V, d, W, H, games, q0=0.0, seed_=0, max_pieces=10**6):
-    cells = placements(W)[0]
+def evaluate(method, V, d, N, M, games, q0=0.0, seed_=0, max_pieces=10**6):
+    cells = placements(N)[0]
     seed(seed_)
     is_q = method != 'td_afterstate'
     Q = V if is_q else np.zeros((1, 2, cells.shape[1]), dtype=np.float32)
     Wv = np.zeros(1, dtype=np.float32) if is_q else V
-    r, n, known, dec = play_greedy(is_q, Q, Wv, d, W, H, cells, games, q0, max_pieces)
+    r, n, known, dec = play_greedy(is_q, Q, Wv, d, N, M, cells, games, q0, max_pieces)
     s = r.std(ddof=1) if games > 1 else 0.0
     return dict(value=float(r.mean()), ci95=float(1.96 * s / np.sqrt(games)),
                 pieces=float(n.mean()),
                 coverage=float(known / max(1, dec)))
 
 
-def train(method, W, H, steps, alpha=0.1, eps=0.1, q0=0.0, seed_=0,
+def train(method, N, M, steps, alpha=0.1, eps=0.1, q0=0.0, seed_=0,
           n_checkpoints=20, eval_games=200, final_games=2000, first=10_000,
           max_len=100_000, capacity=1_000_000):
     """Train for `steps` pieces; at each checkpoint test the greedy policy
     by Monte Carlo (eval_games games) and record the size of the table.
     Returns (curve, final, learned)."""
-    cells = placements(W)[0]
+    cells = placements(N)[0]
     A = cells.shape[1]
     seed(seed_)
     d = Dict.empty(key_type=KEY, value_type=types.int64)
@@ -316,28 +316,28 @@ def train(method, W, H, steps, alpha=0.1, eps=0.1, q0=0.0, seed_=0,
             t0 = time.perf_counter()
             todo = int(ck - done)
             if method == 'mc':
-                s, e = mc_control(V, C, d, W, H, cells, todo, eps, max_len, room)
+                s, e = mc_control(V, C, d, N, M, cells, todo, eps, max_len, room)
             elif method == 'sarsa':
-                s, e = sarsa(V, d, W, H, cells, todo, alpha, eps, room)
+                s, e = sarsa(V, d, N, M, cells, todo, alpha, eps, room)
             elif method == 'q_learning':
-                s, e = q_learning(V, d, W, H, cells, todo, alpha, eps, room)
+                s, e = q_learning(V, d, N, M, cells, todo, alpha, eps, room)
             elif method == 'expected_sarsa':
-                s, e = expected_sarsa(V, d, W, H, cells, todo, alpha, eps, room)
+                s, e = expected_sarsa(V, d, N, M, cells, todo, alpha, eps, room)
             elif method == 'td_afterstate':
-                s, e = td_afterstate(V, d, W, H, cells, todo, alpha, eps, q0, room)
+                s, e = td_afterstate(V, d, N, M, cells, todo, alpha, eps, q0, room)
             else:
                 raise ValueError(method)
             t_train += time.perf_counter() - t0
             done += s
             episodes += e
         row = dict(steps=done, episodes=episodes, boards=len(d))
-        row.update(evaluate(method, V, d, W, H, eval_games, q0, seed_=10_000 + k))
+        row.update(evaluate(method, V, d, N, M, eval_games, q0, seed_=10_000 + k))
         # the test games reseed the random generator: training goes on from
         # a seed of its own, so that different seeds stay independent runs
         seed(1_000_003 * (seed_ + 1) + k)
         curve.append(row)
-    final = dict(method=method, W=W, H=H, steps=done, episodes=episodes,
+    final = dict(method=method, N=N, M=M, steps=done, episodes=episodes,
                  boards=len(d), train_seconds=t_train,
-                 **evaluate(method, V, d, W, H, final_games, q0, seed_=999))
+                 **evaluate(method, V, d, N, M, final_games, q0, seed_=999))
     learned = dict(V=V[:len(d)], d=d)
     return curve, final, learned

@@ -205,9 +205,9 @@ LABELS = {'mc': 'Monte Carlo control', 'sarsa': 'Sarsa',
 
 @njit(cache=True)
 def greedy_from_Q(Q):
-    N, _, A = Q.shape
-    pol = np.zeros((N, 2), dtype=np.int8)
-    for i in range(N):
+    n_boards, _, A = Q.shape
+    pol = np.zeros((n_boards, 2), dtype=np.int8)
+    for i in range(n_boards):
         for p in range(2):
             pol[i, p] = np.argmax(Q[i, p])
     return pol
@@ -227,14 +227,14 @@ def train(method, table, episodes, alpha=0.1, eps=0.1, q0=0.0, seed_=0,
     weighted by occ_star, the visits of the optimal policy).
     """
     nxt, rew, Wstar = table['nxt'], table['rew'], table['Wstar']
-    N, _, A = nxt.shape
+    n_boards, _, A = nxt.shape
     seed(seed_)
     if method == 'td_afterstate':
-        Wv = np.full(N, float(q0))
+        Wv = np.full(n_boards, float(q0))
     else:
-        Q = np.full((N, 2, A), float(q0))
+        Q = np.full((n_boards, 2, A), float(q0))
         if method == 'mc':
-            C = np.zeros((N, 2, A), dtype=np.int64)
+            C = np.zeros((n_boards, 2, A), dtype=np.int64)
     curve = []
     done = 0
     steps = 0
