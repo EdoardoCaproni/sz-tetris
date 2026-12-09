@@ -9,8 +9,8 @@ SZ-Tetris is Tetris played with only the S and Z pieces. Szita and Szepesvári
 (2010) proposed it as a benchmark for reinforcement learning: it keeps the
 difficulty of Tetris and every game is doomed. An alternating sequence of S
 and Z pieces always ends the game on boards whose width is twice an odd
-number, such as 6 and 10 (Burgiel, 1997), so with random pieces the question is how long the best player
-survives.
+number, such as 6 and 10 (Burgiel, 1997), so with random pieces the
+question is how long the best player survives.
 
 The project does three things:
 
@@ -22,16 +22,6 @@ The project does three things:
    table of all boards.
 3. **Beyond tables.** Linear function approximation and REINFORCE work on
    board features, so they also run on 10×20, where no table is possible.
-
-## Rules
-
-- The next piece is S or Z with probability 1/2 each.
-- The player chooses the orientation and the column; the piece drops straight
-  down (no sliding under overhangs).
-- Full rows are cleared and give one point each.
-- The game ends when a piece does not fit entirely inside the board. This is
-  checked before full rows are cleared: a piece that completes a row but
-  sticks out above the top still ends the game.
 
 ## Formulation
 
@@ -50,30 +40,28 @@ the pieces.
 | termination | game over is absorbing and gives no reward. |
 | objective | maximise the expected total reward until game over, no discount: $`\max_\mu E\big[\sum_{t=0}^{T-1} r(b_t, p_t, \mu(b_t, p_t))\big]`$, with $`\mu`$ the policy (state to placement) and T the random number of pieces placed before game over. |
 
-Each element in detail.
-
 **The board b.** A binary matrix $`b \in \{0,1\}^{M \times N}`$:
-$`b_{r,c} = 1`$ if the cell in row r (counted from the bottom,
-r = 1, …, M) and column c (from the left, c = 1, …, N) is full, 0 if it
-is empty. The empty board is the zero matrix. Example on 6×4, after an
+$`b_{r,c} = 1`$ if the cell in row r (counted from the bottom, as in
+the picture below, r = 1, …, M) and column c (from the left,
+c = 1, …, N) is full, 0 if it is empty. The empty board is the zero matrix. Example on 6×4, after an
 S with u = (flat, 1) and a Z with u = (upright, 5):
 
-```text
-row 4   . . . . . .
-row 3   . . . . . #
-row 2   . # # . # #
-row 1   # # . . # .
-        1 2 3 4 5 6   column
-```
-
 ```math
+\begin{array}{c|cccccc}
+4 & \cdot & \cdot & \cdot & \cdot & \cdot & \cdot\\
+3 & \cdot & \cdot & \cdot & \cdot & \cdot & \#\\
+2 & \cdot & \# & \# & \cdot & \# & \#\\
+1 & \# & \# & \cdot & \cdot & \# & \cdot\\
+\hline
+r \,/\, c & 1 & 2 & 3 & 4 & 5 & 6
+\end{array}
+\qquad\longleftrightarrow\qquad
 b = \begin{pmatrix}
 0 & 0 & 0 & 0 & 0 & 0\\
 0 & 0 & 0 & 0 & 0 & 1\\
 0 & 1 & 1 & 0 & 1 & 1\\
 1 & 1 & 0 & 0 & 1 & 0
 \end{pmatrix}
-\qquad \text{(written like the picture: row 4 on top, row 1 at the bottom)}
 ```
 
 The column heights are 1, 2, 2, 0, 2, 3, and there are two holes (empty
@@ -144,10 +132,8 @@ its top row. That row has the piece in one column only; in the other
 column its cell lies directly above a cell of the piece, so it was empty
 when the piece fell through it.
 
-The piece is part of the state because the placement is chosen after
-seeing it: a policy of the board alone would place blindly.
-
-**State and afterstate.** Each move has two moments. Before it, the
+**State and afterstate.** The piece is part of the state because the
+placement is chosen after seeing it. Each move has two moments. Before it, the
 player sees the board and the piece: the state $`(b_t, p_t)`$. After the
 drop, before the next piece is drawn, there is only the board
 $`b_{t+1} = f(b_t, p_t, u_t)`$: the afterstate, or post-decision state.
@@ -175,9 +161,7 @@ W^\ast(b) = \frac{1}{2}\sum_{p\in\{S,Z\}}\max_{u}\Big[r(b,p,u) + W^\ast\big(f(b,
 ```
 
 Value iteration solves this equation, and TD(0) on afterstates samples
-it; their estimates of $`W^\ast`$ are written W. It has one entry per board instead of one
-per (board, piece), and the expectation is over the next piece only:
-the effect of the placement is known, so it is computed, not learned.
+it; their estimates of $`W^\ast`$ are written W.
 
 **Why value iteration converges without a discount.** The total-reward
 setting needs every policy to reach game over with probability 1. The code
@@ -217,7 +201,7 @@ approximation $`\tilde J`$ of the afterstate value:
 
 They differ only in $`\tilde J`$:
 
-- greedy: $`\tilde J = 0`$, so only the rows cleared now count;
+- greedy: $`\tilde J = 0`$;
 - heuristic: with $`h_c`$ the height of column c (c = 1, …, N),
 
   ```math
@@ -238,8 +222,10 @@ implemented.
 
 Expected rows cleared from the empty board, mean over 5 seeds (% of the
 optimum in brackets).
+
 - **6×M:** exact.
-- **10×20:** Monte Carlo, 2,000 games per seed.
+- **10×20:** Monte Carlo, 2,000 games per seed (greedy and random:
+  100,000 games); ± is the 95% confidence interval for one seed.
 - **Tabular methods:** 10⁷ episodes each, with the best setting of a grid on 6×5;
   on 10×20, 10⁷ pieces each with a hash table of the boards met.
 
@@ -257,14 +243,10 @@ optimum in brackets).
 | Linear TD(0) on afterstates | – | 4.97 (67%) | 6.17 (54%) | 89.7 ± 1.6 |
 | REINFORCE with baseline | – | 6.63 (89%) | 9.43 (83%) | 42.5 ± 1.1 |
 
-On 10×20, ± is the 95% confidence interval of the estimate for one seed
-(2,000 games). Greedy and random on 10×20 come from 100,000 games each.
-
 What the numbers say:
 
-- **Exact solution.** The optimum is 2.30, 4.33, 7.43 and 11.38 rows for
-  heights 3 to 6. Value iteration converges in 9 to 169 sweeps, and the
-  termination check is empty on every board. The greedy policy (best
+- **Exact solution.** On 6×3, not in the table, the optimum is 2.30
+  rows. Value iteration converges in 9 to 169 sweeps. The greedy policy (best
   immediate reward) gets 5–12% of the optimum. The immediate reward is
   almost always 0, so a one-step look-ahead plays almost at random: the
   value of a board lies in the future.
@@ -272,9 +254,8 @@ What the numbers say:
   of the optimum on every board. The four methods that learn Q(b, p, u)
   drop from 93–96% on 6×4 to 77–88% on 6×6 with the same 10⁷ episodes.
   W has one entry per board, while Q has one per piece and placement,
-  2(2N − 3) = 18 per board on 6 columns.
-  Also, each update of W uses the known effect of the placement instead
-  of learning it.
+  2(2N − 3) = 18 per board on 6 columns. Also, each update of W uses
+  the known effect of the placement instead of learning it.
 - **No learner reaches 100%, even on 6×4.** Exploration never stops
   (constant ε). The TD methods also use a constant step size, which
   breaks the conditions Σα = ∞, Σα² < ∞, so their estimates keep moving.
@@ -286,15 +267,14 @@ What the numbers say:
   roughly right, while the policy gradient improves the policy directly.
 - **Tables do not carry over to 10×20.** With a hash table of the boards
   met, the tabular methods clear 1.8–2.4 rows (Q methods) and 7.3 (TD on
-  afterstates) after 10⁷ pieces. Above greedy (0.14), below the heuristic
-  (10.8). More than half of the pieces played in training (0.61–0.69)
+  afterstates) after 10⁷ pieces: above greedy, below the heuristic.
+  More than half of the pieces played in training (0.61–0.69)
   lead to a board never seen before, and the boards of the test games
   that are in the table (45–55%) are mostly the first, nearly empty ones.
   A table learns a board only from visits to that same board; features
   carry what is learned to similar boards.
 - **10×20.** After 2.5·10⁸ pieces, linear TD clears 90 rows (seeds from
-  87 to 92) and REINFORCE 42 (39 to 44); greedy 0.14, random 0.01. The
-  two curves differ in shape. TD reaches about 90–100 rows within the
+  87 to 92) and REINFORCE 42 (39 to 44). The two curves differ in shape. TD reaches about 90–100 rows within the
   first 10⁷ pieces and then moves between 70 and 105 with no trend: with
   a constant step size the weights never settle, and the greedy policy
   changes with them. REINFORCE climbs slowly and steadily and levels off
