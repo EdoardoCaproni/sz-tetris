@@ -35,18 +35,114 @@ The project does three things:
 
 ## Formulation
 
-A board has N columns and H rows, written N×H (6×3 to 6×6, and 10×20).
-Time t counts the pieces.
+A board has M rows and N columns. Boards are named as in the Tetris
+literature, columns × rows: 6×4 has N = 6 columns and M = 4 rows (a 4×6
+matrix below); 10×20 has N = 10 and M = 20. Time t = 0, 1, 2, … counts
+the pieces.
 
 | Element | In SZ-Tetris |
 |---|---|
-| state | $`x_t = (b_t, p_t)`$, plus a terminal state, game over. $`b_t \in B`$ is the board when piece t appears: an N×H grid of empty and full cells with no full row; $`B`$ is the set of boards reachable from the empty one. $`p_t \in \{S, Z\}`$ is the piece to place. |
-| input | $`u_t \in U`$, a placement: orientation (flat or upright) and leftmost column. N − 2 flat and N − 1 upright, so 2N − 3 placements, the same for S and Z and always allowed (some end the game). |
+| state | $`x_t = (b_t, p_t) \in B \times \{S, Z\}`$, plus a terminal state, game over: $`b_t`$ is the board when piece t appears, $`p_t`$ the piece to place. |
+| input | $`u_t = (o, c) \in U`$, a placement: orientation o and leftmost column c. |
 | uncertainty | $`w_t = p_{t+1}`$: S or Z with probability 1/2 each, independent of the past. |
-| dynamics | $`b_{t+1} = f(b_t, p_t, u_t)`$: drop the piece, then clear the full rows. If a cell of the piece is above row H, the next state is game over. |
-| reward | $`r(b_t, p_t, u_t)`$ = rows cleared; 0 when the placement ends the game. |
+| dynamics | $`b_{t+1} = f(b_t, p_t, u_t)`$: drop the piece, then clear the full rows; game over if the piece sticks out above row M. |
+| reward | $`r(b_t, p_t, u_t) \in \{0, 1, 2\}`$ = rows cleared; 0 when the placement ends the game. |
 | termination | game over is absorbing and gives no reward. |
 | objective | maximise the expected total reward until game over, no discount: $`\max_\mu E\big[\sum_{t=0}^{T-1} r(b_t, p_t, \mu(b_t, p_t))\big]`$, with $`\mu`$ the policy (state to placement) and T the random number of pieces placed before game over. |
+
+Each element in detail.
+
+**The board b.** A binary matrix $`b \in \{0,1\}^{M \times N}`$:
+$`b_{r,c} = 1`$ if the cell in row r (counted from the bottom,
+r = 1, …, M) and column c (from the left, c = 1, …, N) is full, 0 if it
+is empty. The empty board is the zero matrix. Example on 6×4, after an
+S with u = (flat, 1) and a Z with u = (upright, 5):
+
+```text
+row 4   . . . . . .
+row 3   . . . . . #
+row 2   . # # . # #
+row 1   # # . . # .
+        1 2 3 4 5 6   column
+```
+
+```math
+b = \begin{pmatrix}
+0 & 0 & 0 & 0 & 0 & 0\\
+0 & 0 & 0 & 0 & 0 & 1\\
+0 & 1 & 1 & 0 & 1 & 1\\
+1 & 1 & 0 & 0 & 1 & 0
+\end{pmatrix}
+\qquad \text{(written like the picture: row 4 on top, row 1 at the bottom)}
+```
+
+The column heights are 1, 2, 2, 0, 2, 3, and there are two holes (empty
+cells under a full one), in row 1 of columns 3 and 6. An S or a Z
+dropped on a flat floor always leaves a hole.
+
+The set of boards $`B`$ is not all of $`\{0,1\}^{M \times N}`$. Full
+rows are cleared at once, so no board has one, and the table keeps only
+the boards reachable from the empty one by playing (breadth-first
+search, [`dp.build_table`](src/dp.py)):
+
+| Board | Boards in B | All binary matrices |
+|---|---:|---:|
+| 6×3 | 330 | 2¹⁸ ≈ 2.6·10⁵ |
+| 6×4 | 6,349 | 2²⁴ ≈ 1.7·10⁷ |
+| 6×5 | 91,658 | 2³⁰ ≈ 1.1·10⁹ |
+| 6×6 | 1,577,685 | 2³⁶ ≈ 6.9·10¹⁰ |
+| 10×20 | not enumerable | 2²⁰⁰ |
+
+In the code a board is stored as an integer with one bit per cell: the
+cell in row r and column c is bit N(r − 1) + (c − 1). The empty board is
+0, and the board above is 19 + 54·2⁶ + 32·2¹² = 134,547 (each row read
+as a binary number, column 1 as the lowest bit). B is the sorted array
+of these integers.
+
+**The piece p and the placement u.** $`p \in \{S, Z\}`$ (0 and 1 in the
+code). Each piece has two orientations, flat and upright; turning it by
+180° gives the same shape again. The four shapes, with the leftmost
+column of each marked by c:
+
+```text
+S flat    S upright    Z flat    Z upright
+. # #     # .          # # .     . #
+# # .     # #          . # #     # #
+          . #                    # .
+c         c            c         c
+```
+
+A placement is $`u = (o, c)`$, with o the orientation and c the column of
+the leftmost cell. A flat piece is 3 columns wide and an upright one 2,
+so
+
+```math
+U = \{(\text{flat}, c) : c = 1, \dots, N-2\} \;\cup\; \{(\text{upright}, c) : c = 1, \dots, N-1\},
+\qquad |U| = 2N - 3,
+```
+
+9 placements on 6 columns and 17 on 10. U is the same for S and Z
+(the shape placed depends on p) and every placement is always allowed,
+also those that end the game. The player chooses no row: the piece
+falls. In the code a placement is an index from 0 to 2N − 4: first the
+flat ones by column, then the upright ones.
+
+**The dynamics f.** Given b, p and u = (o, c):
+
+1. the piece p in orientation o, with its leftmost cell in column c,
+   comes down from above the board and stops on the first full cell or
+   on the floor; it does not slide sideways under an overhang;
+2. if one of its cells is above row M, the next state is game over
+   (checked before clearing, so a piece that completes a row but sticks
+   out still ends the game);
+3. otherwise its four cells are set to 1, every full row is removed, the
+   rows above it move down by one, and empty rows enter at the top.
+
+The reward is the number of rows removed in step 3. It is at most 2:
+a flat piece spans two rows, and an upright one spans three but cannot complete
+its top row. That row has the piece in one column only; in the other
+column its cell lies directly above a cell of the piece, so it was empty
+when the piece fell through it.
 
 The piece is part of the state because the placement is chosen after
 seeing it: a policy of the board alone would place blindly.
@@ -125,10 +221,10 @@ They differ only in $`\tilde J`$:
 - heuristic: with $`h_c`$ the height of column c (c = 1, …, N),
 
   ```math
-  \tilde J(b) = 2NH - \Big(\text{holes} + \tfrac{1}{2}\sum_{c=1}^{N-1}\lvert h_c - h_{c+1}\rvert + 0.1\sum_{c=1}^{N} h_c\Big).
+  \tilde J(b) = 2MN - \Big(\text{holes} + \tfrac{1}{2}\sum_{c=1}^{N-1}\lvert h_c - h_{c+1}\rvert + 0.1\sum_{c=1}^{N} h_c\Big).
   ```
 
-  The constant 2NH is larger than any penalty, so every board is worth
+  The constant 2MN is larger than any penalty, so every board is worth
   more than game over. The weights are fixed in advance, not tuned;
 - linear TD: $`\tilde J(b) = \theta^\top \phi(b)`$, with $`\phi(b)`$ the
   features above and the weights $`\theta`$ learned;
@@ -142,7 +238,7 @@ implemented.
 
 Expected rows cleared from the empty board, mean over 5 seeds (% of the
 optimum in brackets).
-- **6×H:** exact.
+- **6×M:** exact.
 - **10×20:** Monte Carlo, 2,000 games per seed.
 - **Tabular methods:** 10⁷ episodes each, with the best setting of a grid on 6×5;
   on 10×20, 10⁷ pieces each with a hash table of the boards met.
