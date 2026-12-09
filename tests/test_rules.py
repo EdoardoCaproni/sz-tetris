@@ -14,7 +14,7 @@ def place(text, N, piece, a):
 
 def test_number_of_placements():
     for N in (4, 6, 10):
-        cells, orient, column = placements(N)
+        cells, orient, _ = placements(N)
         assert cells.shape == (2, n_placements(N), 4, 2)
         assert (orient == 0).sum() == N - 2 and (orient == 1).sum() == N - 1
         assert cells[..., 0].max() == N - 1 and cells[..., 0].min() == 0

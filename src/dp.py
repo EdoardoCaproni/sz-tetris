@@ -128,18 +128,6 @@ def value_iteration(nxt, rew, tol=1e-10, max_sweeps=100_000):
 
 
 @njit(cache=True)
-def q_values(Wv, nxt, rew, i, p):
-    """r + W(b') for every placement of piece p on board i (0 if it loses)."""
-    A = nxt.shape[2]
-    q = np.zeros(A)
-    for a in range(A):
-        j = nxt[i, p, a]
-        if j >= 0:
-            q[a] = rew[i, p, a] + Wv[j]
-    return q
-
-
-@njit(cache=True)
 def greedy_from_W(Wv, nxt, rew):
     """Policy that maximises r + W(b'), ties to the first placement.
 
@@ -326,7 +314,6 @@ def baseline_probs(nxt, rew, name):
 def agreement(Wstar, nxt, rew, pol, weights, tol=1e-9):
     """Fraction of (board, piece), weighted by weights[board], where pol
     picks a placement that is optimal (within tol of the best r + W*)."""
-    n_boards, _, A = nxt.shape
     q = rew + np.where(nxt >= 0, Wstar[np.maximum(nxt, 0)], 0.0)
     q = np.where(nxt >= 0, q, 0.0)
     best = q.max(axis=2)

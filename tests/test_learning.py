@@ -32,7 +32,7 @@ def test_tabular_learns_the_tiny_board(method):
 def test_td_afterstate_values_approach_the_exact_ones():
     t = table()
     occ = dp.occupancy(t['nxt'], t['pol'])
-    curve, _, learned = tabular.train('td_afterstate', t, 200_000, alpha=0.05,
+    curve, _, _ = tabular.train('td_afterstate', t, 200_000, alpha=0.05,
                                       eps=0.05, seed_=2, n_checkpoints=5,
                                       occ_star=occ)
     assert curve[-1]['w_rmse'] < curve[0]['w_rmse']
@@ -44,7 +44,7 @@ def test_linear_methods_learn(method, alpha):
     t = table()
     random = dp.evaluate_policy(t['nxt'], t['rew'],
                                 dp.baseline_probs(t['nxt'], t['rew'], 'random'))[0]
-    curve, final, learned = linear.train(method, 6, 3, 300_000, alpha, eps=0.01,
+    _, final, learned = linear.train(method, 6, 3, 300_000, alpha, eps=0.01,
                                          alpha_w=0.01, seed_=0, table=t,
                                          n_checkpoints=4)
     assert np.isfinite(learned['w']).all()

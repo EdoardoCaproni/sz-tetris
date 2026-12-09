@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tetris import placements, n_placements, drop, pack, features, n_features, GAME_OVER
+from tetris import placements, n_placements, drop, pack, features, n_features
 
 HERE = Path(__file__).resolve().parent
 

@@ -149,7 +149,6 @@ def q_learning(Q, nxt, rew, episodes, alpha, eps):
 
 @njit(cache=True)
 def expected_sarsa(Q, nxt, rew, episodes, alpha, eps):
-    A = Q.shape[2]
     steps = 0
     for _ in range(episodes):
         b = 0
@@ -205,7 +204,7 @@ LABELS = {'mc': 'Monte Carlo control', 'sarsa': 'Sarsa',
 
 @njit(cache=True)
 def greedy_from_Q(Q):
-    n_boards, _, A = Q.shape
+    n_boards = Q.shape[0]
     pol = np.zeros((n_boards, 2), dtype=np.int8)
     for i in range(n_boards):
         for p in range(2):
