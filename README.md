@@ -48,19 +48,19 @@ S with u = (flat, 1) and a Z with u = (upright, 5):
 
 ```math
 \begin{array}{c|cccccc}
-4 & \cdot & \cdot & \cdot & \cdot & \cdot & \cdot\\
-3 & \cdot & \cdot & \cdot & \cdot & \cdot & \#\\
-2 & \cdot & \# & \# & \cdot & \# & \#\\
-1 & \# & \# & \cdot & \cdot & \# & \cdot\\
-\hline
-r \,/\, c & 1 & 2 & 3 & 4 & 5 & 6
+   4 & \cdot & \cdot & \cdot & \cdot & \cdot & \cdot
+\\ 3 & \cdot & \cdot & \cdot & \cdot & \cdot & \#
+\\ 2 & \cdot & \# & \# & \cdot & \# & \#
+\\ 1 & \# & \# & \cdot & \cdot & \# & \cdot
+\\ \hline
+   r \,/\, c & 1 & 2 & 3 & 4 & 5 & 6
 \end{array}
 \qquad\longleftrightarrow\qquad
 b = \begin{pmatrix}
-0 & 0 & 0 & 0 & 0 & 0\\
-0 & 0 & 0 & 0 & 0 & 1\\
-0 & 1 & 1 & 0 & 1 & 1\\
-1 & 1 & 0 & 0 & 1 & 0
+   0 & 0 & 0 & 0 & 0 & 0
+\\ 0 & 0 & 0 & 0 & 0 & 1
+\\ 0 & 1 & 1 & 0 & 1 & 1
+\\ 1 & 1 & 0 & 0 & 1 & 0
 \end{pmatrix}
 ```
 
@@ -174,7 +174,7 @@ positive probability.
 
 ## Methods
 
-| Method | Course topic | Code |
+| Method | Course topic (RLI: Sutton and Barto) | Code |
 |---|---|---|
 | Value iteration on afterstates, termination check | infinite horizon, total cost; RLI 4.4, 6.8 | [`dp.py`](src/dp.py) |
 | Exact policy evaluation, expected visits (absorbing chain) | RLI 4.1; Markov chains | [`dp.py`](src/dp.py) |
@@ -224,8 +224,9 @@ Expected rows cleared from the empty board, mean over 5 seeds (% of the
 optimum in brackets).
 
 - **6×M:** exact.
-- **10×20:** Monte Carlo, 2,000 games per seed (greedy and random:
-  100,000 games); ± is the 95% confidence interval for one seed.
+- **10×20:** Monte Carlo, 2,000 games per seed (random, greedy and
+  heuristic: 100,000 games); ± is the 95% confidence interval of the
+  estimate (for a learned method, of one seed).
 - **Tabular methods:** 10⁷ episodes each, with the best setting of a grid on 6×5;
   on 10×20, 10⁷ pieces each with a hash table of the boards met.
 

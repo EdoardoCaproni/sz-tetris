@@ -213,7 +213,7 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
       <dl class="readouts">
         <div><dt>Rows cleared</dt><dd id="r-rows">0</dd></div>
         <div><dt>Pieces placed</dt><dd id="r-pieces">0</dd></div>
-        <div><dt>W*(b): rows still expected (optimal play)</dt><dd id="r-w">–</dd></div>
+        <div><dt>Rows still expected with optimal play, W*(b)</dt><dd id="r-w">–</dd></div>
         <div><dt>Expected final total</dt><dd id="r-total">–</dd></div>
       </dl>
     </div>
@@ -227,6 +227,7 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
     <aside class="panel">
       <div class="block">
         <h3>Board</h3>
+        <p class="pnote">columns × rows</p>
         <div class="seg" id="boards" role="group" aria-label="Board size"></div>
       </div>
       <div class="block">
@@ -236,7 +237,7 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
       </div>
       <div class="block details" id="details"></div>
       <div class="block opts">
-        <label><input type="checkbox" id="opt-pause"> Pause at every afterstate</label>
+        <label><input type="checkbox" id="opt-pause"> Pause after each drop, before the next piece</label>
         <label><input type="checkbox" id="opt-restart" checked> Start a new game at game over</label>
         <label>Seed <input type="number" id="opt-seed" value="1" min="0" step="1"></label>
         <span style="font-size:0.8rem;color:var(--muted)">Same seed = same pieces for every policy. Keys: Space play, → step, N new game.</span>
@@ -247,12 +248,12 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
 
   <section class="results" id="results">
     <h2>Results</h2>
-    <p class="sub">On the 6-wide boards every number is exact: a learned policy is frozen and evaluated by iterative policy evaluation on the table of all boards, so the curves have no simulation noise. On 10×20 the table is impossible and the expected rows are estimated by Monte Carlo (95% confidence intervals). Bands are the range over the seeds.</p>
+    <p class="sub">Boards are named columns × rows. On the boards with 6 columns every number is exact: a learned policy is frozen and evaluated by iterative policy evaluation on the table of all boards, so the curves have no simulation noise. On 10×20 the table is impossible and the expected rows are estimated by Monte Carlo (95% confidence intervals). Bands are the range over the seeds.</p>
     <div class="cards">
       <div class="card wide">
-        <h3>Exact solution (width 6)</h3>
+        <h3>Exact solution (6 columns)</h3>
         <div class="tscroll"><table class="t" id="dp-table"></table></div>
-        <p class="note">Value iteration on the afterstates, from W = 0 until the largest change is below 10<sup>−10</sup>. "Endless play" is the check of the termination assumption: the boards from which some policy could survive forever whatever pieces come. It is empty on every board, so every policy ends with probability 1 and the total-reward value iteration converges without a discount.</p>
+        <p class="note">Value iteration on W(b), the rows still expected from board b before the next piece is drawn (W* when optimal), from W = 0 until the largest change is below 10<sup>−10</sup>. "Endless play" is the check of the termination assumption: the boards from which some policy could survive forever whatever pieces come. It is empty on every board, so every policy ends with probability 1 and the total-reward value iteration converges without a discount.</p>
       </div>
       <div class="card">
         <h3>Value iteration converges</h3>
@@ -288,12 +289,12 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
       <div class="card wide">
         <h3>Grid of settings (6×5, mean over 3 seeds, 2·10<sup>6</sup> episodes)</h3>
         <div class="heat" id="heat"></div>
-        <p class="note">Exact expected rows of the final greedy policy. Rows: step size α; columns: exploration ε; "opt." = ε = 0 with optimistic initial values q0 = 2H. The outlined cell is the setting used everywhere else. Monte Carlo control averages the returns, so it has no α.</p>
+        <p class="note">Exact expected rows of the final greedy policy. Rows: step size α; columns: exploration ε; "opt." = ε = 0, with every value starting at twice the number of rows (optimistic initial values). The outlined cell is the setting used everywhere else. Monte Carlo control averages the returns, so it has no α.</p>
       </div>
       <div class="card wide">
         <h3>Summary</h3>
         <div class="tscroll"><table class="t" id="summary"></table></div>
-        <p class="note">Expected rows cleared from the empty board, mean over seeds (in brackets: % of the optimum). 6×M: exact; 10×20: Monte Carlo, 2,000 games per seed (rules of thumb: 100,000 games); tabular methods on 10×20: a hash table of the boards met.</p>
+        <p class="note">Expected rows cleared from the empty board, mean over seeds (in brackets: % of the optimum). 6 columns: exact; 10×20: Monte Carlo, 2,000 games per seed (random, greedy and heuristic: 100,000 games); tabular methods on 10×20: a hash table of the boards met.</p>
       </div>
     </div>
   </section>
@@ -303,19 +304,26 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
     <div class="cols">
       <div>
         <h3>The game as a Markov decision problem</h3>
-        <div class="math">state        x_t = (b_t, p_t)   board, piece
-input        u_t = placement    2N − 3 choices, N columns
+        <div class="math">time         t = piece number
+state        x_t = (b_t, p_t)   board, piece to place (S or Z)
+input        u_t = placement: orientation and column,
+             2N − 3 choices on N columns
 dynamics     b_{t+1} = f(b_t, p_t, u_t)
              drop straight down, clear full rows
 uncertainty  p_{t+1} = S or Z, prob. 1/2 each
-reward       r_t = rows cleared
+reward       r(b_t, p_t, u_t) = rows cleared
 termination  piece not inside the board
              (checked before clearing)
-objective    max E[ Σ_t r_t ], no discount</div>
-        <p>The piece is drawn after the move, so the value can live on the board alone, before the next piece is known: the <b>afterstate</b> (post-decision state).</p>
-        <div class="math">W(b)   = ½ Σ_p max_u [ r(b,p,u) + W(f(b,p,u)) ]
-W(game over) = 0
-V(b,p) = max_u [ r(b,p,u) + W(f(b,p,u)) ]</div>
+objective    max E[ Σ_t r ] until game over,
+             no discount</div>
+        <p>The next piece is drawn after the move, so the value can live on the board alone, before that piece is known: the <b>afterstate</b> (post-decision state). Two values, with b′ = f(b, p, u) the board after placement u:</p>
+        <div class="math">W(b)   = rows still expected from board b,
+         next piece not yet drawn
+V(b,p) = the same with piece p in hand
+
+V(b,p) = max_u [ r(b,p,u) + W(b′) ]
+W(b)   = ½ [ V(b,S) + V(b,Z) ],   W(game over) = 0</div>
+        <p>W* and V* are the optimal values, the solution of these equations.</p>
         <p>Total reward with a termination state: value iteration converges if every policy ends with probability 1. Rather than relying on the theorem that alternating S and Z pieces always lose when the width is twice an odd number, the code checks it on each board: the largest set of boards where some placement always avoids game over and stays in the set is empty.</p>
       </div>
       <div>
@@ -361,17 +369,17 @@ const METHODS = {
   reinforce: { label: 'REINFORCE with baseline', group: 'Linear function approximation', boards: ['6x5', '6x6', '10x20'] }
 };
 const TEXT = {
-  optimal: ['Value iteration on the afterstates, then the placement that maximises r + W*(b′).', 'W(b) ← ½ Σ_p max_u [r + W(b′)]'],
-  greedy: ['The greedy policy of the DP lectures: the immediate reward only. It clears a row when it can and otherwise places at random (avoiding a placement that ends the game).', 'u = argmax_u r(b,p,u)'],
-  random: ['Every placement with the same probability.', 'π(u | b,p) = 1 / (2N − 3)'],
-  heuristic: ['One-step look-ahead with a hand-made estimate J̃ of the rows still to come: penalties for holes, for steps between columns and for height, with weights fixed in advance (not tuned). Greedy is the same rule with J̃ = 0, linear TD learns the weights, value iteration computes J* exactly.', 'u = argmax_u [ r + J̃(b′) ],   J̃(b) = C − (holes + ½ Σ|h_c − h_c+1| + 0.1 Σ h_c)'],
-  mc: ['On-policy Monte Carlo control: ε-greedy episodes, Q = average of the returns that followed each (state, placement).', 'Q(S,A) ← Q + (G − Q) / N(S,A)'],
-  sarsa: ['On-policy TD control: the target uses the placement actually chosen next.', 'Q(S,A) ← Q + α [R + Q(S′,A′) − Q(S,A)]'],
-  q_learning: ['Off-policy TD control: the target uses the best placement in the next state, whatever is played.', 'Q(S,A) ← Q + α [R + max_a Q(S′,a) − Q(S,A)]'],
-  expected_sarsa: ['TD control with the expectation over the ε-greedy policy in the next state.', 'Q(S,A) ← Q + α [R + Σ_a π(a|S′) Q(S′,a) − Q(S,A)]'],
-  td_afterstate: ['One value per board instead of per (board, piece, placement): a sample of the afterstate Bellman equation each time a piece is drawn.', 'W(b) ← W(b) + α [max_u (r + W(b′)) − W(b)]'],
-  td_linear: ['The same update with W(b) ≈ w·φ(b): semi-gradient TD(0) with the board features. Works on any board.', 'w ← w + α [max_u (r + w·φ(b′)) − w·φ(b)] φ(b)'],
-  reinforce: ['A softmax policy over the placements, preferences linear in the features of the afterstate; Monte Carlo policy gradient with a learned baseline.', 'θ ← θ + α (G_t − v̂(S_t)) ∇ln π(A_t|S_t,θ)']
+  optimal: ['Value iteration on W(b), the rows still expected from board b before the next piece is drawn; then the placement that maximises r + W*(b′), with W* the exact solution.', 'W(b) ← ½ Σ_p max_u [r + W(b′)]'],
+  greedy: ['The greedy policy of the DP lectures: the immediate reward only. It clears a row when it can and otherwise places at random (avoiding a placement that ends the game).', 'u = argmax_u r'],
+  random: ['Every placement with the same probability; π(u | b, p) is the probability of placement u, N the number of columns.', 'π(u | b, p) = 1 / (2N − 3)'],
+  heuristic: ['One-step look-ahead with a hand-made estimate J̃ of the rows still to come: penalties for holes, for steps between neighbouring columns and for height, weights fixed in advance (not tuned). h_c is the height of column c; the constant 2MN (M rows, N columns) keeps every board above game over (worth 0). Greedy is the same rule with J̃ = 0, linear TD learns the weights, the optimal policy uses J̃ = W*.', 'u = argmax_u [ r + J̃(b′) ]\nJ̃(b) = 2MN − (holes + ½ Σ_c |h_c − h_(c+1)| + 0.1 Σ_c h_c)'],
+  mc: ['On-policy Monte Carlo control. Q(b, p, u) estimates the rows from placing u to game over; it is the average of the returns G (rows actually cleared from then on) over the n(b, p, u) visits. Games are played ε-greedy on Q: a random placement with probability ε.', 'Q(b,p,u) ← Q + (G − Q) / n(b,p,u)'],
+  sarsa: ['On-policy TD control: the target uses the placement u′ actually chosen for the next piece p′. α is the step size; play is ε-greedy on Q (a random placement with probability ε).', 'Q(b,p,u) ← Q + α [ r + Q(b′,p′,u′) − Q(b,p,u) ]'],
+  q_learning: ['Off-policy TD control: the target uses the best placement for the next piece p′, whatever is played. α is the step size; play is ε-greedy on Q.', 'Q(b,p,u) ← Q + α [ r + max_u′ Q(b′,p′,u′) − Q(b,p,u) ]'],
+  expected_sarsa: ['TD control whose target averages Q over the ε-greedy policy π for the next piece p′. α is the step size.', 'Q(b,p,u) ← Q + α [ r + Σ_u′ π(u′ | b′,p′) Q(b′,p′,u′) − Q(b,p,u) ]'],
+  td_afterstate: ['One value W(b) per board instead of one Q per (board, piece, placement). When piece p is drawn on board b, W(b) moves towards the best placement of p: a sample of the afterstate Bellman equation. α is the step size.', 'W(b) ← W(b) + α [ max_u (r + W(b′)) − W(b) ]'],
+  td_linear: ['The same update with W(b) ≈ θ·φ(b): φ(b) are the board features (column heights, their differences, maximum height, holes, a constant), θ the learned weights. Semi-gradient TD(0); it works on any board.', 'θ ← θ + α [ max_u (r + θ·φ(b′)) − θ·φ(b) ] φ(b)'],
+  reinforce: ['A softmax policy over the placements, π(u | b, p) ∝ exp(θ·x(u)), with x(u) the features of b′, the rows cleared and whether u ends the game. After each game, Monte Carlo policy gradient: G_t is the rows cleared from piece t to game over, v̂(b_t) a learned linear baseline.', 'θ ← θ + α (G_t − v̂(b_t)) ∇_θ ln π(u_t | b_t, p_t)']
 };
 const SPEEDS = [0.5, 1, 2, 4, 8, 16, 32, 64, Infinity];
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -604,8 +612,8 @@ function glyph(p, a) {
 function renderDecision() {
   const small = SMALL.includes(S.board);
   const pl = $('plist'), ab = $('afterbox');
-  const ownName = { greedy: 'rows now', random: '', reinforce: 'π(u)', td_afterstate: 'r + W(b′)', td_linear: 'r + w·φ(b′)', heuristic: 'r + J̃(b′)' }[S.policy] || '';
-  $('dec-legend').textContent = small ? 'bar = exact r + W*(b′) · ★ optimal · outlined = chosen' : 'bar = the method’s own value · outlined = chosen';
+  const ownName = { greedy: 'rows now', random: '', reinforce: 'π(u)', td_afterstate: 'r + W(b′)', td_linear: 'r + θ·φ(b′)', heuristic: 'r + J̃(b′)' }[S.policy] || '';
+  $('dec-legend').textContent = small ? 'bar = r + W*(b′): rows cleared now + rows expected after, with optimal play · ★ optimal · outlined = chosen' : 'bar = the method’s own value · outlined = chosen';
   if (G.phase !== 'drawn' || !G.dec) {
     pl.innerHTML = `<div class="prow hdr"><span></span><span>placement</span><span>${small ? 'exact r + W*(b′)' : ''}</span><span></span><span>${esc(ownName)}</span><span></span></div>` +
       `<p style="color:var(--muted);font-size:0.92rem;margin:10px 6px">${G.over ? 'Game over: the last piece did not fit inside the board.' : 'Afterstate: the board after the move, before the next piece is drawn. Press Step to draw it.'}</p>`;
@@ -636,7 +644,7 @@ function renderDecision() {
   if (small && !G.over) {
     const best = [0, 1].map((p) => Math.max(...E.exactValues(ctxFor(G, G.rows, p, null))));
     const w = boardValue(G.rows);
-    ab.innerHTML = `<div><b>${G.phase === 'drawn' ? 'Before the piece was drawn' : 'This afterstate'}</b>, the value is the average over the two pieces of the best placement:</div>` +
+    ab.innerHTML = `<div><b>${G.phase === 'drawn' ? 'Before the piece was drawn' : 'Now, before the next piece is drawn'}</b>, the value is the average over the two pieces of the best placement:</div>` +
       `<div class="eq">W*(b) = ½·max<sub>u</sub>[r+W*(b′)]<sub>S</sub> + ½·max<sub>u</sub>[r+W*(b′)]<sub>Z</sub> = ½·${fmt(best[0])} + ½·${fmt(best[1])} = ${fmt(w)}</div>`;
   } else if (!small) {
     ab.innerHTML = '<div style="color:var(--muted)">10×20 has too many boards for a table: no exact values here, only what each method learned.</div>';
@@ -704,15 +712,15 @@ function renderDetails() {
     else if (R.baselines_10x20) { const x = R.baselines_10x20[m]; stats.push(['Expected rows (MC)', fmt(x.mean, 3) + ' ± ' + fmt(x.ci95, 3)], ['Games', x.games.toLocaleString('en')]); }
   } else if (m === 'heuristic') {
     const x = R.heuristic && R.heuristic[b];
-    if (x && small) stats.push(['Expected rows (exact)', fmt(x.value, 3) + ' (' + pct(x.ratio) + ')'], ['Expected pieces', fmt(x.pieces)], ['Optimal placements', pct(x.agreement)]);
+    if (x && small) stats.push(['Expected rows (exact)', fmt(x.value, 3) + ' (' + pct(x.ratio) + ')'], ['Expected pieces', fmt(x.pieces)], ['Optimal placements (on the boards it visits)', pct(x.agreement)]);
     else if (x) stats.push(['Expected rows (MC)', fmt(x.value, 2) + ' ± ' + fmt(x.ci95, 2)], ['Expected pieces', fmt(x.pieces, 1)], ['Games', x.games.toLocaleString('en')]);
   } else if (TAB.includes(m)) {
     const f = R.tabular_final && R.tabular_final[+b.split('x')[1]] && R.tabular_final[+b.split('x')[1]][m];
     const sh = R.shown && R.shown[b] && R.shown[b][m];
     if (sh) stats.push(['This run (seed ' + sh.seed + ')', fmt(sh.value, 3)]);
     if (f) stats.push(['Mean of ' + f.seeds + ' seeds', fmt(f.value, 3) + ' (' + pct(f.ratio) + ')'], ['Range', fmt(f.lo) + ' – ' + fmt(f.hi)],
-      ['Optimal placements', pct(f.agreement)], ['Episodes', f.episodes.toExponential(0).replace('e+', '·10^')],
-      ['Settings', (m === 'mc' ? '' : 'α ' + f.alpha + ', ') + 'ε ' + f.eps + (f.q0 > 0 ? ', q0 ' + f.q0 : '')], ['Training time', fmt(f.seconds, 0) + ' s']);
+      ['Optimal placements (on the boards it visits)', pct(f.agreement)], ['Episodes', f.episodes.toExponential(0).replace('e+', '·10^')],
+      ['Settings', (m === 'mc' ? '' : 'α ' + f.alpha + ', ') + 'ε ' + f.eps + (f.q0 > 0 ? ', initial values ' + f.q0 : '')], ['Training time', fmt(f.seconds, 0) + ' s']);
   } else if (LIN.includes(m)) {
     const f = R.linear && R.linear[b] && R.linear[b][m];
     const sh = R.shown && R.shown[b] && R.shown[b][m];
@@ -723,6 +731,7 @@ function renderDetails() {
     }
   }
   $('details').innerHTML = `<h3>${METHODS[m].label}</h3><p>${txt}</p><div class="formula">${esc(formula)}</div>` +
+    '<p class="pnote">b: board, p: piece, u: placement, r: rows it clears, b′: board after it; primed symbols belong to the next piece.</p>' +
     `<dl class="stats">${stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
 function renderTally() {
@@ -970,7 +979,7 @@ function renderResults() {
       if (xs.length) series.push({ name: LABEL(m), color: methodColor(m), x: xs, y: xs.map((h) => R.linear['6x' + h][m].ratio), markers: true });
     }
     lineChart($('c-scaling'), {
-      series, refs: [{ y: 1, name: 'optimum', style: 'dash' }], xLabel: 'board height M (6 columns)', yLabel: 'fraction of the optimum',
+      series, refs: [{ y: 1, name: 'optimum', style: 'dash' }], xLabel: 'rows (6 columns)', yLabel: 'fraction of the optimum',
       xTicks: [4, 5, 6], xFmt: (v) => '6×' + v, xMin: 3.8, xMax: 6.2, yMax: 1.01,
       yMin: Math.max(0, Math.floor((Math.min(...series.flatMap((s) => s.y)) - 0.05) * 10) / 10), tipX: (x) => '6×' + x, tipY: pct, aria: 'Scaling with board height', height: 300
     });
@@ -1037,7 +1046,7 @@ function renderResults() {
   $('summary').innerHTML = `<tr><th>Policy</th>${cols.map((b) => `<th>${b.replace('x', '×')}</th>`).join('')}</tr>` +
     Object.keys(METHODS).map((m) => `<tr><td>${TAB.includes(m) || LIN.includes(m) ? `<span class="swatch" style="background:var(--m-${m})"></span>` : ''}${METHODS[m].label}</td>${cols.map((b) => cellS(m, b)).join('')}</tr>`).join('');
   // methods table
-  $('methods-table').innerHTML = '<tr><th>Method</th><th>Course topic</th><th>Code</th></tr>' + [
+  $('methods-table').innerHTML = '<tr><th>Method</th><th>Course topic (RLI: Sutton and Barto, <i>Reinforcement Learning: An Introduction</i>)</th><th>Code</th></tr>' + [
     ['Value iteration, afterstates', 'Infinite horizon, total cost; RLI 4.4, 6.8', 'dp.py'],
     ['Policy evaluation, occupancy', 'RLI 4.1; Markov chains', 'dp.py'],
     ['Greedy and random baselines', 'Stochastic DP (greedy policy)', 'dp.py, simulate.py'],
