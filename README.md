@@ -8,8 +8,8 @@ Project for the course *Dynamic Programming and Reinforcement Learning*
 SZ-Tetris is Tetris played with only the S and Z pieces. Szita and Szepesvári
 (2010) proposed it as a benchmark for reinforcement learning: it keeps the
 difficulty of Tetris and every game is doomed. An alternating sequence of S
-and Z pieces always ends the game on boards of width 2n with n odd (Burgiel,
-1997), so with random pieces the question is how long the best player
+and Z pieces always ends the game on boards whose width is twice an odd
+number, such as 6 and 10 (Burgiel, 1997), so with random pieces the question is how long the best player
 survives.
 
 The project does three things:
@@ -35,25 +35,53 @@ The project does three things:
 
 ## Formulation
 
-| | |
+A board has N columns and H rows, written N×H (6×3 to 6×6, and 10×20).
+Time t counts the pieces.
+
+| Element | In SZ-Tetris |
 |---|---|
-| state | $x_t = (b_t, p_t)$: the board and the current piece |
-| input | $u_t$: a placement of $p_t$, an orientation and a column ($2W-3$ choices) |
-| dynamics | $b_{t+1} = f(b_t, p_t, u_t)$: drop and clear full rows |
-| uncertainty | $p_{t+1} \in \lbrace S, Z\rbrace$, probability 1/2 each, independent of the past |
-| reward | $r(b_t, p_t, u_t)$ = rows cleared |
-| termination | game over: absorbing, no reward |
-| objective | $\max E\left[\sum_t r_t\right]$ until game over, no discount |
+| state | $`x_t = (b_t, p_t)`$, plus a terminal state, game over. $`b_t \in B`$ is the board when piece t appears: an N×H grid of empty and full cells with no full row; $`B`$ is the set of boards reachable from the empty one. $`p_t \in \{S, Z\}`$ is the piece to place. |
+| input | $`u_t \in U`$, a placement: orientation (flat or upright) and leftmost column. N − 2 flat and N − 1 upright, so 2N − 3 placements, the same for S and Z and always allowed (some end the game). |
+| uncertainty | $`w_t = p_{t+1}`$: S or Z with probability 1/2 each, independent of the past. |
+| dynamics | $`b_{t+1} = f(b_t, p_t, u_t)`$: drop the piece, then clear the full rows. If a cell of the piece is above row H, the next state is game over. |
+| reward | $`r(b_t, p_t, u_t)`$ = rows cleared; 0 when the placement ends the game. |
+| termination | game over is absorbing and gives no reward. |
+| objective | maximise the expected total reward until game over, no discount: $`\max_\mu E\big[\sum_{t=0}^{T-1} r(b_t, p_t, \mu(b_t, p_t))\big]`$, with $`\mu`$ the policy (state to placement) and T the random number of pieces placed before game over. |
 
-**Afterstates.** The next piece is drawn after the move. So the value can be
-defined on the board alone, before that piece is known: the afterstate, or
-post-decision state. Its value is
+The piece is part of the state because the placement is chosen after
+seeing it: a policy of the board alone would place blindly.
 
-$$W(b) = \frac{1}{2}\sum_{p\in\lbrace S,Z\rbrace}\max_{u}\Big[r(b,p,u) + W\big(f(b,p,u)\big)\Big], \qquad W(\text{game over}) = 0,$$
+**State and afterstate.** Each move has two moments. Before it, the
+player sees the board and the piece: the state $`(b_t, p_t)`$. After the
+drop, before the next piece is drawn, there is only the board
+$`b_{t+1} = f(b_t, p_t, u_t)`$: the afterstate, or post-decision state.
+Afterstates are boards of $`B`$ (or game over), so there are two optimal
+value functions:
 
-and the value of a state is $V(b,p) = \max_u [r(b,p,u) + W(f(b,p,u))]$. This
-gives one entry per board instead of one per (board, piece). The expectation
-is over the next piece only.
+- $`V^\ast(b, p)`$: the state value, the expected rows still to clear
+  from board b with piece p in hand, under optimal play;
+- $`W^\ast(b)`$: the afterstate value, the same expectation from board b
+  before the next piece is known; $`W^\ast(\text{game over}) = 0`$.
+
+They are linked by
+
+```math
+V^\ast(b,p) = \max_{u}\big[r(b,p,u) + W^\ast\big(f(b,p,u)\big)\big],
+\qquad
+W^\ast(b) = \tfrac{1}{2}\big[V^\ast(b,S) + V^\ast(b,Z)\big],
+```
+
+and substituting the first into the second gives a Bellman equation in
+$`W^\ast`$ alone:
+
+```math
+W^\ast(b) = \frac{1}{2}\sum_{p\in\{S,Z\}}\max_{u}\Big[r(b,p,u) + W^\ast\big(f(b,p,u)\big)\Big].
+```
+
+Value iteration solves this equation, and TD(0) on afterstates samples
+it; their estimates of $`W^\ast`$ are written W. It has one entry per board instead of one
+per (board, piece), and the expectation is over the next piece only:
+the effect of the placement is known, so it is computed, not learned.
 
 **Why value iteration converges without a discount.** The total-reward
 setting needs every policy to reach game over with probability 1. The code
@@ -71,7 +99,7 @@ positive probability.
 | Value iteration on afterstates, termination check | infinite horizon, total cost; RLI 4.4, 6.8 | [`dp.py`](src/dp.py) |
 | Exact policy evaluation, expected visits (absorbing chain) | RLI 4.1; Markov chains | [`dp.py`](src/dp.py) |
 | Greedy (most rows now) and random baselines | stochastic DP, greedy policy | [`dp.py`](src/dp.py), [`simulate.py`](src/simulate.py) |
-| Heuristic: one-step look-ahead with a hand-made $\tilde J$ | approximation in value space | [`tetris.py`](src/tetris.py) |
+| Heuristic: one-step look-ahead with a hand-made $`\tilde J`$ | approximation in value space | [`tetris.py`](src/tetris.py) |
 | Monte Carlo estimates with 95% confidence intervals | simulation tools | [`simulate.py`](src/simulate.py) |
 | On-policy Monte Carlo control (ε-soft) | RLI 5.4 | [`tabular.py`](src/tabular.py) |
 | Sarsa, Q-learning, Expected Sarsa (ε-greedy, optimistic initial values) | RLI 2.6, 6.4–6.6 | [`tabular.py`](src/tabular.py) |
@@ -83,14 +111,29 @@ positive probability.
 The linear methods use the Bertsekas–Tsitsiklis features: column heights,
 differences of neighbouring heights, maximum height, holes, and a constant.
 
-Four of the policies use the same rule, one-step look-ahead
-$u = \arg\max_u [r + \tilde J(b')]$, and differ only in $\tilde J$:
+Four of the policies use the same rule, one-step look-ahead with an
+approximation $`\tilde J`$ of the afterstate value:
 
-- greedy: $\tilde J = 0$;
-- heuristic: $\tilde J(b) = C - (\text{holes} + \tfrac12\sum_c|h_c - h_{c+1}| + 0.1\sum_c h_c)$,
-  weights fixed in advance, not tuned;
-- linear TD: the same features, learned weights;
-- value iteration: $\tilde J = W^\ast$, exact.
+```math
+\mu(b,p) = \arg\max_{u}\Big[r(b,p,u) + \tilde J\big(f(b,p,u)\big)\Big],
+\qquad \tilde J(\text{game over}) = 0.
+```
+
+They differ only in $`\tilde J`$:
+
+- greedy: $`\tilde J = 0`$, so only the rows cleared now count;
+- heuristic: with $`h_c`$ the height of column c (c = 1, …, N),
+
+  ```math
+  \tilde J(b) = 2NH - \Big(\text{holes} + \tfrac{1}{2}\sum_{c=1}^{N-1}\lvert h_c - h_{c+1}\rvert + 0.1\sum_{c=1}^{N} h_c\Big).
+  ```
+
+  The constant 2NH is larger than any penalty, so every board is worth
+  more than game over. The weights are fixed in advance, not tuned;
+- linear TD: $`\tilde J(b) = \theta^\top \phi(b)`$, with $`\phi(b)`$ the
+  features above and the weights $`\theta`$ learned;
+- value iteration: $`\tilde J = W^\ast`$, exact.
+
 The cross-entropy method (Szita and Lőrincz, 2006), the usual strong baseline
 on Tetris, and deep Q-networks are outside the course and are not
 implemented.
@@ -132,7 +175,8 @@ What the numbers say:
 - **Afterstates are what scales.** TD(0) on afterstates stays at 96–98%
   of the optimum on every board. The four methods that learn Q(b, p, u)
   drop from 93–96% on 6×4 to 77–88% on 6×6 with the same 10⁷ episodes.
-  W has one entry per board, while Q has 2(2W − 3) = 18 per board.
+  W has one entry per board, while Q has one per piece and placement,
+  2(2N − 3) = 18 per board on 6 columns.
   Also, each update of W uses the known effect of the placement instead
   of learning it.
 - **No learner reaches 100%, even on 6×4.** Exploration never stops
