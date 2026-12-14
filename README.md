@@ -32,19 +32,27 @@ the pieces.
 
 | Element | In SZ-Tetris |
 |---|---|
-| state | $`x_t = (b_t, p_t) \in B \times \{S, Z\}`$, plus a terminal state, game over: $`b_t`$ is the board when piece t appears, $`p_t`$ the piece to place. |
-| input | $`u_t = (o, c) \in U`$, a placement: orientation o and leftmost column c. |
-| uncertainty | $`w_t = p_{t+1}`$: S or Z with probability 1/2 each, independent of the past. |
-| dynamics | $`b_{t+1} = f(b_t, p_t, u_t)`$: drop the piece, then clear the full rows; game over if the piece sticks out above row M. |
-| reward | $`r(b_t, p_t, u_t) \in \{0, 1, 2\}`$ = rows cleared; 0 when the placement ends the game. |
+| state | xₜ = (bₜ, pₜ) ∈ B × {S, Z}, plus a terminal state, game over: bₜ is the board when piece t appears, pₜ the piece to place. |
+| input | uₜ = (o, c) ∈ U, a placement: orientation o and leftmost column c. |
+| uncertainty | wₜ = pₜ₊₁: S or Z with probability 1/2 each, independent of the past. |
+| dynamics | bₜ₊₁ = f(bₜ, pₜ, uₜ): drop the piece, then clear the full rows; game over if the piece sticks out above row M. |
+| reward | r(bₜ, pₜ, uₜ) ∈ {0, 1, 2} = rows cleared; 0 when the placement ends the game. |
 | termination | game over is absorbing and gives no reward. |
-| objective | maximise the expected total reward until game over, no discount: $`\max_\mu E\big[\sum_{t=0}^{T-1} r(b_t, p_t, \mu(b_t, p_t))\big]`$, with $`\mu`$ the policy (state to placement) and T the random number of pieces placed before game over. |
+| objective | maximise the expected total reward until game over, no discount (below). |
 
-**The board b.** A binary matrix $`b \in \{0,1\}^{M \times N}`$:
-$`b_{r,c} = 1`$ if the cell in row r (counted from the bottom, as in
-the picture below, r = 1, …, M) and column c (from the left,
-c = 1, …, N) is full, 0 if it is empty. The empty board is the zero matrix. Example on 6×4, after an
-S with u = (flat, 1) and a Z with u = (upright, 5):
+```math
+\max_\mu \; E\Big[\sum_{t=0}^{T-1} r\big(b_t, p_t, \mu(b_t, p_t)\big)\Big]
+```
+
+with μ the policy (from state to placement) and T the random number of
+pieces placed before game over.
+
+**The board b.** A binary matrix with M rows and N columns,
+b ∈ {0, 1}ᴹˣᴺ. The entry in row r (counted from the bottom, as in the
+picture below, r = 1, …, M) and column c (from the left, c = 1, …, N) is 1
+if that cell is full, 0 if it is empty. The empty board is the zero
+matrix. Example on 6×4, after an S with u = (flat, 1) and a Z with
+u = (upright, 5):
 
 ```math
 \begin{array}{c|cccccc}
@@ -52,8 +60,7 @@ S with u = (flat, 1) and a Z with u = (upright, 5):
 \\ 3 & \cdot & \cdot & \cdot & \cdot & \cdot & \#
 \\ 2 & \cdot & \# & \# & \cdot & \# & \#
 \\ 1 & \# & \# & \cdot & \cdot & \# & \cdot
-\\ \hline
-   r \,/\, c & 1 & 2 & 3 & 4 & 5 & 6
+\\ r / c & 1 & 2 & 3 & 4 & 5 & 6
 \end{array}
 \qquad\longleftrightarrow\qquad
 b = \begin{pmatrix}
@@ -68,10 +75,10 @@ The column heights are 1, 2, 2, 0, 2, 3, and there are two holes (empty
 cells under a full one), in row 1 of columns 3 and 6. An S or a Z
 dropped on a flat floor always leaves a hole.
 
-The set of boards $`B`$ is not all of $`\{0,1\}^{M \times N}`$. Full
-rows are cleared at once, so no board has one, and the table keeps only
-the boards reachable from the empty one by playing (breadth-first
-search, [`dp.build_table`](src/dp.py)):
+The set of boards B is not all of {0, 1}ᴹˣᴺ. Full rows are cleared at
+once, so no board has one, and the table keeps only the boards reachable
+from the empty one by playing (breadth-first search,
+[`dp.build_table`](src/dp.py)):
 
 | Board | Boards in B | All binary matrices |
 |---|---:|---:|
@@ -87,10 +94,10 @@ cell in row r and column c is bit N(r − 1) + (c − 1). The empty board is
 as a binary number, column 1 as the lowest bit). B is the sorted array
 of these integers.
 
-**The piece p and the placement u.** $`p \in \{S, Z\}`$ (0 and 1 in the
-code). Each piece has two orientations, flat and upright; turning it by
-180° gives the same shape again. The four shapes, with the leftmost
-column of each marked by c:
+**The piece p and the placement u.** p ∈ {S, Z} (0 and 1 in the code).
+Each piece has two orientations, flat and upright; turning it by 180°
+gives the same shape again. The four shapes, with the leftmost column of
+each marked by c:
 
 ```text
 S flat    S upright    Z flat    Z upright
@@ -100,7 +107,7 @@ S flat    S upright    Z flat    Z upright
 c         c            c         c
 ```
 
-A placement is $`u = (o, c)`$, with o the orientation and c the column of
+A placement is u = (o, c), with o the orientation and c the column of
 the leftmost cell. A flat piece is 3 columns wide and an upright one 2,
 so
 
@@ -126,24 +133,24 @@ flat ones by column, then the upright ones.
 3. otherwise its four cells are set to 1, every full row is removed, the
    rows above it move down by one, and empty rows enter at the top.
 
-The reward is the number of rows removed in step 3. It is at most 2:
-a flat piece spans two rows, and an upright one spans three but cannot complete
-its top row. That row has the piece in one column only; in the other
-column its cell lies directly above a cell of the piece, so it was empty
-when the piece fell through it.
+The reward is the number of rows removed in step 3. It is at most 2: a
+flat piece spans two rows, and an upright one spans three but cannot
+complete its top row. That row has the piece in one column only; in the
+other column its cell lies directly above a cell of the piece, so it was
+empty when the piece fell through it.
 
 **State and afterstate.** The piece is part of the state because the
-placement is chosen after seeing it. Each move has two moments. Before it, the
-player sees the board and the piece: the state $`(b_t, p_t)`$. After the
-drop, before the next piece is drawn, there is only the board
-$`b_{t+1} = f(b_t, p_t, u_t)`$: the afterstate, or post-decision state.
-Afterstates are boards of $`B`$ (or game over), so there are two optimal
+placement is chosen after seeing it. Each move has two moments. Before
+it, the player sees the board and the piece: the state (bₜ, pₜ). After
+the drop, before the next piece is drawn, there is only the board
+bₜ₊₁ = f(bₜ, pₜ, uₜ): the afterstate, or post-decision state.
+Afterstates are boards of B (or game over), so there are two optimal
 value functions:
 
-- $`V^\ast(b, p)`$: the state value, the expected rows still to clear
-  from board b with piece p in hand, under optimal play;
-- $`W^\ast(b)`$: the afterstate value, the same expectation from board b
-  before the next piece is known; $`W^\ast(\text{game over}) = 0`$.
+- V\*(b, p), the state value: the expected rows still to clear from
+  board b with piece p in hand, under optimal play;
+- W\*(b), the afterstate value: the same expectation from board b before
+  the next piece is known; W\*(game over) = 0.
 
 They are linked by
 
@@ -154,14 +161,14 @@ W^\ast(b) = \tfrac{1}{2}\big[V^\ast(b,S) + V^\ast(b,Z)\big],
 ```
 
 and substituting the first into the second gives a Bellman equation in
-$`W^\ast`$ alone:
+W\* alone:
 
 ```math
 W^\ast(b) = \frac{1}{2}\sum_{p\in\{S,Z\}}\max_{u}\Big[r(b,p,u) + W^\ast\big(f(b,p,u)\big)\Big].
 ```
 
 Value iteration solves this equation, and TD(0) on afterstates samples
-it; their estimates of $`W^\ast`$ are written W.
+it; their estimates of W\* are written W.
 
 **Why value iteration converges without a discount.** There is no fixed
 horizon and no discount: the total-cost setting of the course, whose
@@ -184,7 +191,7 @@ assumptions hold here.
 | Value iteration on afterstates, termination check | infinite horizon, total cost; RLI 4.4, 6.8 | [`dp.py`](src/dp.py) |
 | Exact policy evaluation, expected visits (absorbing chain) | RLI 4.1; Markov chains | [`dp.py`](src/dp.py) |
 | Greedy (most rows now) and random baselines | stochastic DP, greedy policy | [`dp.py`](src/dp.py), [`simulate.py`](src/simulate.py) |
-| Heuristic: one-step look-ahead with a hand-made $`\tilde J`$ | approximation in value space | [`tetris.py`](src/tetris.py) |
+| Heuristic: one-step look-ahead with a hand-made J̃ | approximation in value space | [`tetris.py`](src/tetris.py) |
 | Monte Carlo estimates with 95% confidence intervals | simulation tools | [`simulate.py`](src/simulate.py) |
 | On-policy Monte Carlo control (ε-soft) | RLI 5.4 | [`tabular.py`](src/tabular.py) |
 | Sarsa, Q-learning, Expected Sarsa (ε-greedy, optimistic initial values) | RLI 2.6, 6.4–6.6 | [`tabular.py`](src/tabular.py) |
@@ -197,27 +204,31 @@ The linear methods use the Bertsekas–Tsitsiklis features: column heights,
 differences of neighbouring heights, maximum height, holes, and a constant.
 
 Four of the policies use the same rule, one-step look-ahead with an
-approximation $`\tilde J`$ of the afterstate value:
+approximation J̃ of the afterstate value:
 
 ```math
 \mu(b,p) = \arg\max_{u}\Big[r(b,p,u) + \tilde J\big(f(b,p,u)\big)\Big],
 \qquad \tilde J(\text{game over}) = 0.
 ```
 
-They differ only in $`\tilde J`$:
+They differ only in J̃:
 
-- greedy: $`\tilde J = 0`$;
-- heuristic: with $`h_c`$ the height of column c (c = 1, …, N),
+- greedy: J̃ = 0;
+- heuristic: a hand-made J̃, below;
+- linear TD: J̃(b) = θ·φ(b), with φ(b) the features above and the
+  weights θ learned;
+- value iteration: J̃ = W\*, exact.
 
-  ```math
-  \tilde J(b) = 2MN - \Big(\text{holes} + \tfrac{1}{2}\sum_{c=1}^{N-1}\lvert h_c - h_{c+1}\rvert + 0.1\sum_{c=1}^{N} h_c\Big).
-  ```
+The heuristic penalises holes, steps between neighbouring columns and
+height, with weights fixed in advance (not tuned). With h(c) the height
+of column c,
 
-  The constant 2MN is larger than any penalty, so every board is worth
-  more than game over. The weights are fixed in advance, not tuned;
-- linear TD: $`\tilde J(b) = \theta^\top \phi(b)`$, with $`\phi(b)`$ the
-  features above and the weights $`\theta`$ learned;
-- value iteration: $`\tilde J = W^\ast`$, exact.
+```math
+\tilde J(b) = 2MN - \Big(\text{holes} + \frac{1}{2}\sum_{c=1}^{N-1}\big\lvert h(c) - h(c+1)\big\rvert + 0.1\sum_{c=1}^{N} h(c)\Big).
+```
+
+The constant 2MN is larger than any penalty, so every board is worth
+more than game over.
 
 The cross-entropy method (Szita and Lőrincz, 2006), the usual strong baseline
 on Tetris, and deep Q-networks are outside the course and are not
