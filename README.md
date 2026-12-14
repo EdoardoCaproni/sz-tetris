@@ -230,10 +230,6 @@ of column c,
 The constant 2MN is larger than any penalty, so every board is worth
 more than game over.
 
-The cross-entropy method (Szita and Lőrincz, 2006), the usual strong baseline
-on Tetris, and deep Q-networks are outside the course and are not
-implemented.
-
 ## Results
 
 Expected rows cleared from the empty board, mean over 5 seeds (% of the
@@ -345,7 +341,5 @@ py -3.11 -m venv .venv
 - H. Burgiel, *How to lose at Tetris*, The Mathematical Gazette 81 (1997).
 - D. P. Bertsekas, J. N. Tsitsiklis, *Neuro-Dynamic Programming*, Athena
   Scientific (1996): the Tetris features.
-- I. Szita, A. Lőrincz, *Learning Tetris using the noisy cross-entropy
-  method*, Neural Computation 18 (2006).
 - R. S. Sutton, A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed.
 - D. P. Bertsekas, *Reinforcement Learning and Optimal Control*.
