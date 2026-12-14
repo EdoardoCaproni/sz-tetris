@@ -324,7 +324,7 @@ V(b,p) = the same with piece p in hand
 V(b,p) = max_u [ r(b,p,u) + W(b′) ]
 W(b)   = ½ [ V(b,S) + V(b,Z) ],   W(game over) = 0</div>
         <p>W* and V* are the optimal values, the solution of these equations.</p>
-        <p>No discount and no fixed horizon: value iteration converges if every policy ends with probability 1 (otherwise a policy that survives forever could clear infinitely many rows). Rather than relying on the theorem that alternating S and Z pieces always lose when the width is twice an odd number, the code checks it on each board size: no board is safe, i.e. lets the player survive forever whatever pieces come. In fact from any board at most 2M − 1 well-chosen pieces (M rows) end the game whatever the player does, so under every policy a game ends within 2M − 1 pieces with probability at least 2<sup>−(2M−1)</sup>.</p>
+        <p>No discount and no fixed horizon: value iteration converges if every policy ends with probability 1 (otherwise a policy that survives forever could clear infinitely many rows). Rather than relying on the theorem that alternating S and Z pieces always lose when the width is twice an odd number, the code checks it on each board size: no board is safe, i.e. lets the player survive forever whatever pieces come.</p>
       </div>
       <div>
         <h3>Methods</h3>

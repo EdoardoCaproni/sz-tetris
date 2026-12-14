@@ -164,38 +164,18 @@ Value iteration solves this equation, and TD(0) on afterstates samples
 it; their estimates of $`W^\ast`$ are written W.
 
 **Why value iteration converges without a discount.** There is no fixed
-horizon: a game could in principle go on forever, and then its total
-reward could be infinite. The total-reward setting of the course needs two
-assumptions: game over is absorbing and gives no reward (true by the
-rules), and it is reached with probability 1 under every policy, from
-every board. Every policy, because value iteration maximises over all of
-them: if a single policy could survive forever while clearing rows, the
-optimal value would be infinite.
+horizon and no discount: the total-cost setting of the course, whose
+assumptions hold here.
 
-The code checks the second assumption directly instead of relying on
-Burgiel's theorem ([`dp.safe_set`](src/dp.py)). It looks for safe boards,
-from which the player can survive forever whatever pieces come. Starting
-from all boards, it repeatedly removes every board that has a piece for
-which each placement ends the game or leads to a board already removed. On
-every board size solved (6×3 to 6×6) all boards are removed, after
-2M − 1 rounds (5, 7, 9 and 11): no board is safe.
-
-A board removed at round k has a hostile choice of at most k pieces, each
-chosen after seeing the board, that ends the game whatever the player
-does. Each piece is the hostile one with probability 1/2, whatever the
-player did before, so under every policy and from every board
-
-```math
-P(\text{game over within } 2M-1 \text{ pieces}) \;\ge\; 2^{-(2M-1)}.
-```
-
-A game therefore lasts more than n(2M − 1) pieces with probability at most
-$`(1 - 2^{-(2M-1)})^n`$, which goes to 0: every policy ends with
-probability 1, and the expected numbers of pieces and of rows are finite.
-Then $`W^\ast`$ is the only solution of the Bellman equation and value
-iteration reaches it from any start: every 2M − 1 sweeps shrink the error
-at least by the factor $`1 - 2^{-(2M-1)}`$. The bound is loose; in practice
-9 to 169 sweeps are enough.
+- A1, bounded stage reward: at most 2 rows per piece.
+- A2, an absorbing termination state with no reward: game over.
+- A3, the termination state is reached with positive probability under
+  every policy, from every state. The code checks this instead of relying
+  on Burgiel's theorem ([`dp.safe_set`](src/dp.py)): it looks for boards
+  from which some policy survives forever whatever pieces come, and finds
+  none on any board size solved. So under every policy some finite
+  sequence of pieces ends the game, and that sequence has positive
+  probability.
 
 ## Methods
 

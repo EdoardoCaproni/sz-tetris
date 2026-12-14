@@ -43,14 +43,6 @@ def test_every_policy_terminates(M):
     assert dp.safe_set(table(M)['nxt']).size == 0
 
 
-@pytest.mark.parametrize('M', [3, 4, 5])
-def test_at_most_2M_minus_1_hostile_pieces_end_the_game(M):
-    # the bound quoted in the README; the empty board is the last removed
-    rounds = dp.forcing_rounds(table(M)['nxt'])
-    assert rounds.min() >= 1 and rounds.max() == 2 * M - 1
-    assert rounds[0] == 2 * M - 1
-
-
 def test_safe_set_detects_an_endless_game():
     # a made-up table where board 0 can always go to board 1 and back
     nxt = np.array([[[1, -1], [1, -1]], [[0, -1], [-1, 0]]], dtype=np.int32)
