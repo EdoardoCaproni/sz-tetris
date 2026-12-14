@@ -196,7 +196,7 @@ assumptions hold here.
 | On-policy Monte Carlo control (ε-soft) | RLI 5.4 | [`tabular.py`](src/tabular.py) |
 | Sarsa, Q-learning, Expected Sarsa (ε-greedy, optimistic initial values) | RLI 2.6, 6.4–6.6 | [`tabular.py`](src/tabular.py) |
 | TD(0) on afterstates | RLI 6.1, 6.8 | [`tabular.py`](src/tabular.py) |
-| The same five on 10×20, with a hash table of the boards met | RLI 9.1: why generalisation is needed | [`tabular_hash.py`](src/tabular_hash.py) |
+| The same five on 10×20, with values kept only for the boards met in training | RLI 9.1: why generalisation is needed | [`tabular_hash.py`](src/tabular_hash.py) |
 | Linear semi-gradient TD(0) on afterstates | RLI 9.3–9.4 | [`linear.py`](src/linear.py) |
 | REINFORCE with baseline, softmax-linear policy | RLI 13.3–13.4 | [`linear.py`](src/linear.py) |
 
@@ -232,82 +232,75 @@ more than game over.
 
 ## Results
 
-Expected rows cleared from the empty board, mean over 5 seeds (% of the
-optimum in brackets).
+Expected rows cleared from the empty board (% of the optimum in brackets).
 
-- **6×M:** exact.
-- **10×20:** Monte Carlo, 2,000 games per seed (random, greedy and
-  heuristic: 100,000 games); ± is the 95% confidence interval of the
-  estimate (for a learned method, of one seed).
-- **Tabular methods:** 10⁷ episodes each, with the best setting of a grid on 6×5;
-  on 10×20, 10⁷ pieces each with a hash table of the boards met.
+- **6 columns:** exact, by policy evaluation on the table of all boards.
+- **10×20:** Monte Carlo, 2,000 games per training seed (random, greedy
+  and heuristic: 100,000 games).
+- **±:** for a learned method, the 95% confidence interval of the mean
+  over its 5 training seeds, that is, how much the result changes from
+  one training run to the next. For a fixed policy on 10×20, the 95%
+  confidence interval of the Monte Carlo estimate. Exact numbers have none.
+- **Learned methods:** 10⁷ episodes each for the tabular ones, with the
+  best setting of a grid on 6×5 (on 10×20, 10⁷ pieces); – means not run.
 
-| Policy | 6×4 | 6×5 | 6×6 | 10×20 |
-|---|---:|---:|---:|---:|
-| Optimal (value iteration) | **4.33** | **7.43** | **11.38** | – |
-| Greedy: most rows now | 0.50 (12%) | 0.53 (7.1%) | 0.60 (5.3%) | 0.14 |
-| Random placement | 0.03 (0.7%) | 0.04 (0.6%) | 0.06 (0.5%) | 0.01 |
-| Heuristic: holes, steps, height | 2.08 (48%) | 3.12 (42%) | 4.14 (36%) | 10.82 ± 0.03 |
-| Monte Carlo control | 4.15 (96%) | 6.93 (93%) | 8.72 (77%) | 1.81 |
-| Sarsa | 4.10 (95%) | 6.48 (87%) | 9.52 (84%) | 2.33 |
-| Q-learning | 4.01 (93%) | 6.59 (89%) | 10.04 (88%) | 2.40 |
-| Expected Sarsa | 4.02 (93%) | 6.47 (87%) | 9.32 (82%) | 2.43 |
-| TD(0) on afterstates | 4.18 (97%) | 7.26 (98%) | 10.88 (96%) | 7.32 |
-| Linear TD(0) on afterstates | – | 4.97 (67%) | 6.17 (54%) | 89.7 ± 1.6 |
-| REINFORCE with baseline | – | 6.63 (89%) | 9.43 (83%) | 42.5 ± 1.1 |
+| Policy | 6×3 | 6×4 | 6×5 | 6×6 | 10×20 |
+|---|---:|---:|---:|---:|---:|
+| Optimal (value iteration) | **2.30** | **4.33** | **7.43** | **11.38** | – |
+| Greedy: most rows now | 0.45 (19%) | 0.50 (12%) | 0.53 (7.1%) | 0.60 (5.3%) | 0.143 ± 0.002 |
+| Random placement | 0.03 (1.1%) | 0.03 (0.7%) | 0.04 (0.6%) | 0.06 (0.5%) | 0.011 ± 0.001 |
+| Heuristic: holes, steps, height | 1.19 (52%) | 2.08 (48%) | 3.12 (42%) | 4.14 (36%) | 10.82 ± 0.03 |
+| Monte Carlo control | – | 4.15 ± 0.13 (96%) | 6.93 ± 0.66 (93%) | 8.72 ± 1.30 (77%) | 1.81 ± 0.25 |
+| Sarsa | – | 4.10 ± 0.14 (95%) | 6.48 ± 0.57 (87%) | 9.52 ± 0.48 (84%) | 2.33 ± 0.24 |
+| Q-learning | – | 4.01 ± 0.13 (93%) | 6.59 ± 0.38 (89%) | 10.04 ± 0.36 (88%) | 2.40 ± 0.44 |
+| Expected Sarsa | – | 4.02 ± 0.07 (93%) | 6.47 ± 0.31 (87%) | 9.32 ± 1.10 (82%) | 2.43 ± 0.29 |
+| TD(0) on afterstates | – | 4.18 ± 0.10 (97%) | 7.26 ± 0.03 (98%) | 10.88 ± 0.25 (96%) | 7.3 ± 3.4 |
+| Linear TD(0) on afterstates | – | – | 4.97 ± 0.45 (67%) | 6.17 ± 0.20 (54%) | 89.7 ± 2.2 |
+| REINFORCE with baseline | – | – | 6.63 ± 0.02 (89%) | 9.43 ± 0.06 (83%) | 42.5 ± 2.3 |
 
-What the numbers say:
+What the table says:
 
-- **Exact solution.** On 6×3, not in the table, the optimum is 2.30
-  rows. Value iteration converges in 9 to 169 sweeps. The greedy policy (best
-  immediate reward) gets 5–12% of the optimum. The immediate reward is
-  almost always 0, so a one-step look-ahead plays almost at random: the
-  value of a board lies in the future.
+- **Exact solution.** The greedy policy (best immediate reward) gets
+  5–19% of the optimum. The immediate reward is almost always 0, so a
+  one-step look-ahead plays almost at random: the value of a board lies
+  in the future.
 - **Afterstates are what scales.** TD(0) on afterstates stays at 96–98%
-  of the optimum on every board size. The four methods that learn Q(b, p, u)
-  drop from 93–96% on 6×4 to 77–88% on 6×6 with the same 10⁷ episodes.
-  W has one entry per board, while Q has one per piece and placement,
-  2(2N − 3) = 18 per board on 6 columns. Also, each update of W uses
-  the known effect of the placement instead of learning it.
+  of the optimum on every board size. The four methods that learn
+  Q(b, p, u) drop from 93–96% on 6×4 to 77–88% on 6×6 with the same 10⁷
+  episodes. W has one entry per board, while Q has one per piece and
+  placement, 2(2N − 3) = 18 per board on 6 columns. Also, each update of W
+  uses the known effect of the placement instead of learning it.
+- **The order of the Q methods is not significant.** On 6×6 their
+  intervals overlap: with 5 seeds, Q-learning is not shown to beat Sarsa
+  or Expected Sarsa. TD(0) on afterstates is ahead of all of them.
 - **No learner reaches 100%, even on 6×4.** Exploration never stops
-  (constant ε). The TD methods also use a constant step size, which
-  breaks the conditions Σα = ∞, Σα² < ∞, so their estimates keep moving.
-  The learning curves on the page show the plateau.
+  (constant ε). The TD methods also use a constant step size α, as in the
+  algorithms of the course: while the policy improves, the values to
+  learn keep changing, and a constant α keeps following them. The price
+  is that the conditions Σα = ∞, Σα² < ∞ fail, so the estimates keep
+  moving instead of converging.
 - **Features cost a lot on small boards.** Linear TD with 14 features
   reaches only 67% / 54% of the optimum on 6×5 / 6×6. REINFORCE with the
   same features reaches 89% / 83%. A likely reason: acting greedily on
   approximate values can pick poor placements even when the values are
   roughly right, while the policy gradient improves the policy directly.
-- **Tables do not carry over to 10×20.** With a hash table of the boards
-  met, the tabular methods clear 1.8–2.4 rows (Q methods) and 7.3 (TD on
-  afterstates) after 10⁷ pieces: above greedy, below the heuristic.
-  More than half of the pieces played in training (0.61–0.69)
-  lead to a board never seen before, and the boards of the test games
-  that are in the table (45–55%) are mostly the first, nearly empty ones.
-  A table learns a board only from visits to that same board; features
-  carry what is learned to similar boards.
-- **10×20.** After 2.5·10⁸ pieces, linear TD clears 90 rows (seeds from
-  87 to 92) and REINFORCE 42 (39 to 44). The two curves differ in shape. TD reaches about 90–100 rows within the
-  first 10⁷ pieces and then moves between 70 and 105 with no trend: with
-  a constant step size the weights never settle, and the greedy policy
-  changes with them. REINFORCE climbs slowly and steadily and levels off
-  near 42. TD learns from every piece; REINFORCE waits for the end of
-  each game, and its returns get noisier as games get longer.
-- **Step sizes.** Every setting is the best of a small grid, chosen by
-  mean over seeds. For REINFORCE on 6×5 and 6×6 the largest step tried
-  (0.1) is still the best, but the gain from 0.03 to 0.1 is only 0.7% and
-  1.4% of the optimum. With step 0.01 on 10×20, 2 of 5 REINFORCE seeds
-  collapsed after about 10⁸ pieces to a policy that clears no rows.
-- **When to stop (10×20).** The budget is fixed in advance and then
-  checked: for each seed, the mean of the last three checkpoints
-  (1.2–2.5·10⁸ pieces) minus the mean of the three before (4.4–8.8·10⁷);
-  a setting is still improving if the 95% interval of that difference
-  over the seeds is above 0. REINFORCE at step 0.1 has levelled off
-  (+0.6 ± 0.7 rows); smaller steps are still climbing from below and might
-  end higher with a longer budget. Linear TD at step 0.001 comes out
-  "still improving" (+4.7 ± 2.5), but its curve was already at 90–100
-  rows after 10⁷ pieces: this is the drift described above, not
-  learning. A first budget of 5·10⁷ pieces gave 88 and 36 rows.
+- **Tables do not carry over to 10×20.** There the table of all boards
+  cannot be built in advance, so each tabular method keeps values only
+  for the boards it meets while training: a board gets an entry the first
+  time it appears, and a board never met keeps its initial value. The
+  tabular methods then clear 1.8–2.4 rows (Q methods) and 7.3 (TD on
+  afterstates, with a wide spread over the seeds): above greedy, below
+  the heuristic. A table learns the value of a board only from visits to
+  that same board, and on 10×20 boards rarely come back (the page
+  measures how rarely).
+- **Features carry what is learned to similar boards.** On 10×20 linear
+  TD clears 90 rows and REINFORCE 42, against 10.8 for the heuristic:
+  features of the same kind, with learned instead of hand-made weights.
+
+The [page](https://edoardocaproni.github.io/sz-tetris/) has the rest,
+each figure with its reading: the convergence of value iteration, the
+learning curves, the error of the learned afterstate values, the
+step-size grids, the curves on 10×20 and the check of when to stop.
 
 ## Repository
 

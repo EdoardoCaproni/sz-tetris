@@ -149,6 +149,9 @@ section.results, section.method { padding-block: 26px 10px; border-top: 1px soli
 @media (max-width: 900px) { .cards { grid-template-columns: minmax(0, 1fr); } }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; min-width: 0; }
 .card .note { font-size: 0.86rem; color: var(--muted); margin: 8px 0 0; }
+.card .reading { font-size: 0.9rem; margin: 10px 0 0; padding-left: 10px; border-left: 3px solid var(--line); }
+.card .reading::before { content: "Reading. "; font-weight: 600; }
+.card .reading:empty { display: none; }
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart text { font-family: var(--font-data); font-size: 11px; fill: var(--muted); }
@@ -248,43 +251,50 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
 
   <section class="results" id="results">
     <h2>Results</h2>
-    <p class="sub">Boards are named columns × rows. On the boards with 6 columns every number is exact: a learned policy is frozen and evaluated by iterative policy evaluation on the table of all boards, so the curves have no simulation noise. On 10×20 the table is impossible and the expected rows are estimated by Monte Carlo (95% confidence intervals). Bands are the range over the seeds.</p>
+    <p class="sub">Boards are named columns × rows. On the boards with 6 columns every number is exact: a learned policy is frozen and evaluated by iterative policy evaluation on the table of all boards, so the curves have no simulation noise. On 10×20 the table is impossible and the expected rows are estimated by Monte Carlo (95% confidence intervals). Bands are the range over the seeds. Under each figure, the grey note says what is shown and how it is computed; the note marked "Reading" says what it shows about the methods.</p>
     <div class="cards">
       <div class="card wide">
         <h3>Exact solution (6 columns)</h3>
         <div class="tscroll"><table class="t" id="dp-table"></table></div>
-        <p class="note">Value iteration on W(b), the rows still expected from board b before the next piece is drawn (W* when optimal), from W = 0 until the largest change is below 10<sup>−10</sup>. "Endless play" is the check of the termination assumption: the boards from which some policy could survive forever whatever pieces come. It is empty on every board size, so every policy ends with probability 1 and the total-reward value iteration converges without a discount.</p>
+        <p class="note">Value iteration on W(b), the rows still expected from board b before the next piece is drawn (W* when optimal), from W = 0 until the largest change is below 10<sup>−10</sup>. "Endless play" is the check of the termination assumption: the number of boards from which some policy could survive forever whatever pieces come.</p>
+        <p class="reading">No board allows endless play, on any size: every policy ends with probability 1, so value iteration converges without a discount. The greedy policy gets 5–19% of the optimum: the immediate reward is almost always 0, so the value of a board lies in the future.</p>
       </div>
       <div class="card">
         <h3>Value iteration converges</h3>
         <div class="chart" id="c-vi"></div>
-        <p class="note">Largest change of W per sweep, log scale. Geometric decrease: each sweep looks one piece further ahead, and long games are exponentially rare.</p>
+        <p class="note">Largest change of W per sweep, log scale (a change of exactly 0 is not drawn).</p>
+        <p class="reading">On 6×3 no board can come back once left, so a game lasts at most 10 pieces: value iteration is then an exact finite-horizon recursion, and the change is exactly 0 at sweep 9. From 6×4 on, clearing rows can lead back to a board already seen, games have no maximum length, and the change only decreases geometrically: each sweep looks one piece further ahead, and long games are exponentially rare.</p>
       </div>
       <div class="card">
         <h3>Tabular methods stop scaling</h3>
         <div class="chart" id="c-scaling"></div>
         <p class="note">Exact value of the learned greedy policy as a fraction of the optimum, same budget on every board size (mean over seeds). Boards: 6,349 → 91,658 → 1,577,685. The linear methods, which do not need a table, are on the right only for comparison.</p>
+        <p class="reading">TD(0) on afterstates stays at 96–98% of the optimum; the four methods that learn Q(b, p, u) fall from 93–96% on 6×4 to 77–88% on 6×6. W has one value per board, Q one per piece and placement (18 per board on 6 columns), and each update of W uses the known effect of the placement instead of learning it.</p>
       </div>
       <div class="card wide">
         <div class="cardhead"><h3>Learning curves, tabular methods</h3><div class="seg" id="tab-board"></div></div>
         <div class="chart" id="c-tab"></div>
         <p class="note">Exact expected rows of the greedy policy of each table during training. Settings: the best of the grid on 6×5 for each method (below).</p>
+        <p class="reading">Every curve flattens below the optimum, even on 6×4. Exploration never stops (constant ε), and the TD methods use a constant step size α, as in the algorithms of the course: while the policy improves, the values to learn keep changing, and a constant α keeps following them. The price is that the conditions Σα = ∞, Σα² < ∞ fail, so the estimates keep moving instead of converging.</p>
       </div>
       <div class="card">
         <h3>TD(0) on afterstates: how close W gets to W*</h3>
         <div class="chart" id="c-wrmse"></div>
         <p class="note">Root-mean-square error of the learned afterstate values against the exact ones, weighted by how often the optimal policy visits each board.</p>
+        <p class="reading">The error falls by an order of magnitude but not to 0: with a constant step size the values keep moving around W*.</p>
       </div>
       <div class="card">
         <h3>Linear function approximation</h3>
         <div class="seg" id="lin-board" style="margin-bottom:6px"></div>
         <div class="chart" id="c-lin"></div>
         <p class="note" id="lin-note"></p>
+        <p class="reading" id="lin-reading"></p>
       </div>
       <div class="card wide">
         <h3>Tables on 10×20: what is learned does not carry over</h3>
         <div class="tscroll"><table class="t" id="t20-table"></table></div>
         <p class="note" id="t20-note"></p>
+        <p class="reading" id="t20-reading"></p>
       </div>
       <div class="card wide">
         <h3>Grid of settings (6×5, mean over 3 seeds, 2·10<sup>6</sup> episodes)</h3>
@@ -294,7 +304,7 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
       <div class="card wide">
         <h3>Summary</h3>
         <div class="tscroll"><table class="t" id="summary"></table></div>
-        <p class="note">Expected rows cleared from the empty board, mean over seeds (in brackets: % of the optimum). 6 columns: exact; 10×20: Monte Carlo, 2,000 games per seed (random, greedy and heuristic: 100,000 games); tabular methods on 10×20: a hash table of the boards met.</p>
+        <p class="note">Expected rows cleared from the empty board (in brackets: % of the optimum). 6 columns: exact; 10×20: Monte Carlo, 2,000 games per seed (random, greedy and heuristic: 100,000 games). Learned methods: mean over 5 training seeds, ± the 95% confidence interval of that mean, which measures how much the result changes from one training run to the next. Fixed policies on 10×20: ± the 95% confidence interval of the Monte Carlo estimate. Exact numbers have no ±.</p>
       </div>
     </div>
   </section>
@@ -697,7 +707,7 @@ function renderPolicies() {
   $('policies').innerHTML = html;
   $('pnote').textContent = SMALL.includes(S.board)
     ? 'Expected rows from the empty board, computed exactly. Learned policies: mean of 5 training seeds.'
-    : 'Expected rows from the empty board, estimated by Monte Carlo. Learned policies: mean of 5 training seeds, 2,000 games each; rules of thumb: 100,000 games. * Tabular: a hash table of the boards met, results only (the tables are not shipped to the page).';
+    : 'Expected rows from the empty board, estimated by Monte Carlo. Learned policies: mean of 5 training seeds, 2,000 games each; rules of thumb: 100,000 games. * Tabular: values kept only for the boards met in training, results only (the tables are not shipped to the page).';
 }
 function renderDetails() {
   const m = S.policy, b = S.board, small = SMALL.includes(b);
@@ -932,14 +942,18 @@ let tabBoard = '6x5', linBoard = '10x20';
 function plateauText() {
   const P = R.plateau_10x20, L = R.linear && R.linear['10x20'];
   if (!P || !L) return '';
-  const lines = LIN.filter((m) => L[m]).map((m) => {
-    const r = P.find((x) => x.method === m && x.alpha === L[m].alpha);
-    if (!r) return '';
+  const at = (m) => P.find((x) => x.method === m && L[m] && x.alpha === L[m].alpha);
+  const lines = LIN.filter((m) => at(m)).map((m) => {
+    const r = at(m);
     return `${LABEL(m)}: ${fmt(r.mean_prev, 1)} rows on average over the three checkpoints before, ${fmt(r.mean_last, 1)} over the last three (change ${r.diff >= 0 ? '+' : '−'}${fmt(Math.abs(r.diff), 1)} ± ${fmt(r.ci95, 1)} over the seeds: ${r.improving ? 'still improving' : 'levelled off'}).`;
   });
-  lines.push('Linear TD gets near its final level within the first ten million pieces and then moves up and down around it: with a constant step size the weights never settle, and the greedy policy changes with them.');
-  const col = P.filter((x) => x.collapsed > 0);
-  col.forEach((x) => lines.push(`With step ${x.alpha}, ${x.collapsed} of ${x.seeds} ${LABEL(x.method)} seeds collapsed to a policy that clears no rows.`));
+  const td = at('td_linear');
+  lines.push('Linear TD gets near its final level within the first ten million pieces and then moves up and down around it: with a constant step size the weights never settle, and the greedy policy changes with them' +
+    (td && td.improving ? '; its "still improving" is this drift, not learning.' : '.'));
+  lines.push('REINFORCE climbs slowly and steadily and levels off. TD learns from every piece; REINFORCE waits for the end of each game, and its returns get noisier as games get longer.');
+  const slow = P.filter((x) => x.method === 'reinforce' && L.reinforce && x.alpha < L.reinforce.alpha && x.improving && !x.collapsed);
+  if (slow.length) lines.push(`With smaller steps (${slow.map((x) => x.alpha).join(', ')}) REINFORCE is still climbing from below and might end higher with a longer budget.`);
+  P.filter((x) => x.collapsed > 0).forEach((x) => lines.push(`With step ${x.alpha}, ${x.collapsed} of ${x.seeds} ${LABEL(x.method)} seeds collapsed to a policy that clears no rows.`));
   return lines.join(' ');
 }
 function renderResults() {
@@ -996,9 +1010,13 @@ function renderResults() {
       series: LIN.filter((m) => L[m]).map((m) => ({ name: LABEL(m) + ' (α ' + L[m].alpha + ')', color: methodColor(m), x: L[m].steps, y: L[m].curve.mean, lo: L[m].curve.lo, hi: L[m].curve.hi })),
       refs, xLog: true, xLabel: 'pieces placed in training', yLabel: 'expected rows', tipX: (x) => x.toLocaleString('en') + ' pieces', tipY: (v) => fmt(v, SMALL.includes(linBoard) ? 3 : 1), aria: 'Linear methods', yMin: 0
     });
+    const LB = R.linear && R.linear[linBoard];
     $('lin-note').textContent = SMALL.includes(linBoard)
-      ? 'Exact value of the learned policy. The gap to the optimum is the price of describing a board with 14 numbers instead of looking it up in a table. Step sizes: best of {0.001, 0.003, 0.01} for TD and of {0.001, …, 0.1} for REINFORCE (mean of 5 seeds); on the small boards REINFORCE still gains a little at the largest step.'
-      : 'Monte Carlo estimate at each checkpoint (' + (R.plateau_10x20 ? '1,000' : '200') + ' games); the final values in the summary use 2,000 games per seed. Step size: the best of the same grids as on the small boards.' + (R.plateau_10x20 ? ' Budget fixed in advance (2.5·10⁸ pieces), then checked by comparing, seed by seed, the last three checkpoints with the three before. ' + plateauText() : '') + ' Random play clears ' + fmt(R.baselines_10x20 ? R.baselines_10x20.random.mean : null, 3) + ' rows.';
+      ? 'Exact value of the learned policy during training. Step sizes: best of {0.001, 0.003, 0.01} for TD and of {0.001, …, 0.1} for REINFORCE, by mean over 5 seeds.'
+      : 'Monte Carlo estimate at each checkpoint (' + (R.plateau_10x20 ? '1,000' : '200') + ' games); the final values in the summary use 2,000 games per seed. Step size: the best of the same grids as on the small boards.' + (R.plateau_10x20 ? ' Budget fixed in advance (2.5·10⁸ pieces), then checked: for each seed, the mean of the last three checkpoints minus the mean of the three before; a setting is still improving if the 95% interval of that difference over the seeds is above 0.' : '') + ' Random play clears ' + fmt(R.baselines_10x20 ? R.baselines_10x20.random.mean : null, 3) + ' rows.';
+    $('lin-reading').textContent = SMALL.includes(linBoard)
+      ? (LB && LB.td_linear && LB.reinforce ? 'Describing a board with 14 numbers instead of looking it up costs a lot here: linear TD reaches ' + pct(LB.td_linear.ratio) + ' of the optimum, REINFORCE ' + pct(LB.reinforce.ratio) + '. ' + 'A likely reason: acting greedily on approximate values can pick poor placements even when the values are roughly right, while the policy gradient improves the policy directly. REINFORCE still gains a little at the largest step tried.' : '')
+      : plateauText();
   }
   // tabular on 10x20
   const T20 = R.tabular_10x20;
@@ -1010,7 +1028,8 @@ function renderResults() {
       ref(METHODS.greedy.label, R.baselines_10x20 && R.baselines_10x20.greedy, 'no table') +
       ref(METHODS.heuristic.label, R.heuristic && R.heuristic['10x20'], 'no table, hand-made J̃ on 14 features') +
       ref(METHODS.td_linear.label, R.linear && R.linear['10x20'] && R.linear['10x20'].td_linear, '14 weights instead of a table');
-    $('t20-note').textContent = `Each tabular method with its best setting on 6×5, ${T20[any].seeds} seeds, ${Math.round(T20[any].steps / 1e6)} million pieces of training each. A table learns the value of a board only from visits to that same board. More than half of the pieces placed in training lead to a board never seen before, and in test games the boards already in the table are mostly the first, nearly empty ones; further up the policy has nothing to go on and every placement ties. TD(0) on afterstates does best because it needs one value per board and the rows it compares come from the rules, not from the table. Linear TD describes every board with the same 14 features, so what it learns on one board applies to all the similar ones: with the same pieces of training it clears over ten times more rows.`;
+    $('t20-note').textContent = `Each tabular method with its best setting on 6×5, ${T20[any].seeds} seeds, ${Math.round(T20[any].steps / 1e6)} million pieces of training each. On 10×20 the table of all boards cannot be built in advance, so each method keeps values only for the boards it meets while training: a board gets an entry the first time it appears, and a board never met keeps its initial value.`;
+    $('t20-reading').textContent = `A table learns the value of a board only from visits to that same board. More than half of the pieces placed in training lead to a board never seen before, and in test games the boards already in the table are mostly the first, nearly empty ones; further up the policy has nothing to go on and every placement ties. TD(0) on afterstates does best because it needs one value per board and the rows it compares come from the rules, not from the table. Linear TD describes every board with the same 14 features, so what it learns on one board applies to all the similar ones: with the same pieces of training it clears over ten times more rows.`;
   }
   // grid heat tables (6x5)
   const grid = R.tabular_grid || [];
@@ -1036,8 +1055,8 @@ function renderResults() {
     if (m === 'optimal') v = small ? d.optimal : null;
     else if (m === 'greedy' || m === 'random') { if (small) v = d[m]; else if (R.baselines_10x20) { v = R.baselines_10x20[m].mean; ci = R.baselines_10x20[m].ci95; } }
     else if (m === 'heuristic') { const x = R.heuristic && R.heuristic[b]; if (x) { v = x.value; ci = small ? null : x.ci95; } }
-    else if (TAB.includes(m)) { const f = small ? tf[+b.split('x')[1]] && tf[+b.split('x')[1]][m] : R.tabular_10x20 && R.tabular_10x20[m]; if (f) { v = f.value; ci = small ? null : f.ci95; } }
-    else { const f = R.linear && R.linear[b] && R.linear[b][m]; if (f) { v = f.value; ci = f.ci95; } }
+    else if (TAB.includes(m)) { const f = small ? tf[+b.split('x')[1]] && tf[+b.split('x')[1]][m] : R.tabular_10x20 && R.tabular_10x20[m]; if (f) { v = f.value; ci = f.ci_seeds; } }
+    else { const f = R.linear && R.linear[b] && R.linear[b][m]; if (f) { v = f.value; ci = f.ci_seeds; } }
     if (v === null) return '<td style="color:var(--faint)">–</td>';
     if (small) ratio = v / d.optimal;
     const dec = small ? 3 : (v < 1 ? 3 : v < 20 ? 2 : 1);
@@ -1055,7 +1074,7 @@ function renderResults() {
     ['Monte Carlo control', 'RLI 5.4', 'tabular.py'],
     ['Sarsa, Q-learning, Expected Sarsa', 'RLI 6.4–6.6', 'tabular.py'],
     ['TD(0) on afterstates', 'RLI 6.1, 6.8', 'tabular.py'],
-    ['The same five on 10×20: hash table of the boards met', 'RLI 9.1 (why generalisation is needed)', 'tabular_hash.py'],
+    ['The same five on 10×20: values kept only for the boards met', 'RLI 9.1 (why generalisation is needed)', 'tabular_hash.py'],
     ['Linear semi-gradient TD(0)', 'RLI 9.3–9.4', 'linear.py'],
     ['REINFORCE with baseline', 'RLI 13.3–13.4', 'linear.py']
   ].map((r) => `<tr><td>${r[0]}</td><td style="font-family:var(--font-ui)">${r[1]}</td><td>${r[2]}</td></tr>`).join('');

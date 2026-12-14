@@ -64,6 +64,21 @@ def band(curves, key):
                 hi=a.max(0).round(5).tolist())
 
 
+# Student t quantile t(0.975, df), for the 95% interval of a mean over seeds
+T975 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365,
+        8: 2.306, 9: 2.262, 10: 2.228}
+
+
+def seed_ci95(vals):
+    """Half-width of the 95% confidence interval of the mean over the seeds.
+
+    It measures how much the learned policy changes from one training run
+    to the next (on 10x20 it also contains the Monte Carlo error of each
+    run's estimate)."""
+    n = len(vals)
+    return float(T975[n - 1] * np.std(vals, ddof=1) / np.sqrt(n)) if n > 1 else None
+
+
 def median_run(runs):
     """The run with the median final value (runs: list of (value, payload))."""
     runs = sorted(runs, key=lambda r: r[0])
@@ -106,7 +121,7 @@ def main():
             vals = [r[0] for r in runs]
             fins = [r[2] for r in runs]
             tab_final[M][m] = dict(
-                value=float(np.mean(vals)), lo=min(vals), hi=max(vals),
+                value=float(np.mean(vals)), lo=min(vals), hi=max(vals), ci_seeds=seed_ci95(vals),
                 ratio=float(np.mean(vals) / t['Wstar'][0]),
                 agreement=float(np.mean([f['agreement'] for f in fins])),
                 pieces=float(np.mean([f['pieces'] for f in fins])),
@@ -159,7 +174,7 @@ def main():
             curves = [load_csv(r[1] / 'train.csv') for r in rs]
             vals = [r[0] for r in rs]
             entry = dict(alpha=best_a, per_alpha=per_alpha, value=float(np.mean(vals)),
-                         lo=min(vals), hi=max(vals), seeds=len(rs),
+                         lo=min(vals), hi=max(vals), ci_seeds=seed_ci95(vals), seeds=len(rs),
                          seconds=float(np.mean([r[2]['train_seconds'] for r in rs])),
                          steps=[int(float(x['steps'])) for x in curves[0]],
                          curve=band(curves, 'value'))
@@ -204,7 +219,7 @@ def main():
         fins = [load_json(d / 'final.json') for d in dirs]
         curves = [load_csv(d / 'train.csv') for d in dirs]
         vals = [f['value'] for f in fins]
-        t20[m] = dict(value=float(np.mean(vals)), lo=min(vals), hi=max(vals),
+        t20[m] = dict(value=float(np.mean(vals)), lo=min(vals), hi=max(vals), ci_seeds=seed_ci95(vals),
                       ci95=float(np.mean([f['ci95'] for f in fins])),
                       boards=float(np.mean([f['boards'] for f in fins])),
                       coverage=float(np.mean([f['coverage'] for f in fins])),
