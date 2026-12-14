@@ -150,26 +150,43 @@ def greedy_from_W(Wv, nxt, rew):
 
 # --------------------------------------------- termination (A2 and A3)
 
-def safe_set(nxt):
-    """Boards from which some policy can survive forever, whatever pieces come.
+def forcing_rounds(nxt):
+    """For each board, the round at which the termination check removes it.
 
-    Greatest set S such that, for every board in S and every piece, some
-    placement does not lose and leads back into S. Start from all boards
-    and remove the ones that break the rule until nothing changes.
-    If S is empty, from every board some finite sequence of pieces ends
-    the game whatever the player does; that sequence has positive
-    probability, so every policy reaches game over with probability 1
-    (assumption A3 of the total-cost setting, deck 11).
+    Start from all boards; at each round remove every board that has a
+    piece for which each placement loses or leads to a board already
+    removed. Round k means: a hostile choice of at most k pieces, each
+    chosen after seeing the board, ends the game whatever the player does.
+    0 = never removed: from that board some policy survives forever,
+    whatever pieces come.
     """
     n_boards = nxt.shape[0]
     alive = np.ones(n_boards + 1, dtype=bool)
-    alive[n_boards] = False                    # slot N = game over
+    alive[n_boards] = False                    # slot n_boards = game over
     idx = np.where(nxt >= 0, nxt, n_boards)
+    rounds = np.zeros(n_boards, dtype=np.int64)
+    k = 0
     while True:
         new = np.append(alive[idx].any(axis=2).all(axis=1), False)
         if (new == alive).all():
-            return np.flatnonzero(alive[:n_boards])
+            return rounds
+        k += 1
+        rounds[alive[:n_boards] & ~new[:n_boards]] = k
         alive = new
+
+
+def safe_set(nxt):
+    """Boards from which some policy can survive forever, whatever pieces come.
+
+    The greatest set S such that, for every board in S and every piece,
+    some placement does not lose and leads back into S: the boards that
+    forcing_rounds never removes. If S is empty and every board is removed
+    within K rounds, then under every policy each piece is the hostile one
+    with probability 1/2, so from every board the game ends within K
+    pieces with probability at least 2^-K: every policy reaches game over
+    with probability 1 (assumption A3 of the total-cost setting, deck 11).
+    """
+    return np.flatnonzero(forcing_rounds(nxt) == 0)
 
 
 # ------------------------------------------------- evaluating a policy

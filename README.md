@@ -163,14 +163,39 @@ W^\ast(b) = \frac{1}{2}\sum_{p\in\{S,Z\}}\max_{u}\Big[r(b,p,u) + W^\ast\big(f(b,
 Value iteration solves this equation, and TD(0) on afterstates samples
 it; their estimates of $`W^\ast`$ are written W.
 
-**Why value iteration converges without a discount.** The total-reward
-setting needs every policy to reach game over with probability 1. The code
-does not rely on Burgiel's theorem; it checks this directly. It computes the
-largest set of boards from which some placement always avoids game over and
-stays in the set, whatever piece comes ([`dp.safe_set`](src/dp.py)). The set
-is empty on every board solved. So from every board some finite sequence of
-pieces ends the game whatever the player does, and that sequence has
-positive probability.
+**Why value iteration converges without a discount.** There is no fixed
+horizon: a game could in principle go on forever, and then its total
+reward could be infinite. The total-reward setting of the course needs two
+assumptions: game over is absorbing and gives no reward (true by the
+rules), and it is reached with probability 1 under every policy, from
+every board. Every policy, because value iteration maximises over all of
+them: if a single policy could survive forever while clearing rows, the
+optimal value would be infinite.
+
+The code checks the second assumption directly instead of relying on
+Burgiel's theorem ([`dp.safe_set`](src/dp.py)). It looks for safe boards,
+from which the player can survive forever whatever pieces come. Starting
+from all boards, it repeatedly removes every board that has a piece for
+which each placement ends the game or leads to a board already removed. On
+every board size solved (6×3 to 6×6) all boards are removed, after
+2M − 1 rounds (5, 7, 9 and 11): no board is safe.
+
+A board removed at round k has a hostile choice of at most k pieces, each
+chosen after seeing the board, that ends the game whatever the player
+does. Each piece is the hostile one with probability 1/2, whatever the
+player did before, so under every policy and from every board
+
+```math
+P(\text{game over within } 2M-1 \text{ pieces}) \;\ge\; 2^{-(2M-1)}.
+```
+
+A game therefore lasts more than n(2M − 1) pieces with probability at most
+$`(1 - 2^{-(2M-1)})^n`$, which goes to 0: every policy ends with
+probability 1, and the expected numbers of pieces and of rows are finite.
+Then $`W^\ast`$ is the only solution of the Bellman equation and value
+iteration reaches it from any start: every 2M − 1 sweeps shrink the error
+at least by the factor $`1 - 2^{-(2M-1)}`$. The bound is loose; in practice
+9 to 169 sweeps are enough.
 
 ## Methods
 
@@ -252,7 +277,7 @@ What the numbers say:
   almost always 0, so a one-step look-ahead plays almost at random: the
   value of a board lies in the future.
 - **Afterstates are what scales.** TD(0) on afterstates stays at 96–98%
-  of the optimum on every board. The four methods that learn Q(b, p, u)
+  of the optimum on every board size. The four methods that learn Q(b, p, u)
   drop from 93–96% on 6×4 to 77–88% on 6×6 with the same 10⁷ episodes.
   W has one entry per board, while Q has one per piece and placement,
   2(2N − 3) = 18 per board on 6 columns. Also, each update of W uses

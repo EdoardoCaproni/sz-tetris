@@ -253,7 +253,7 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
       <div class="card wide">
         <h3>Exact solution (6 columns)</h3>
         <div class="tscroll"><table class="t" id="dp-table"></table></div>
-        <p class="note">Value iteration on W(b), the rows still expected from board b before the next piece is drawn (W* when optimal), from W = 0 until the largest change is below 10<sup>−10</sup>. "Endless play" is the check of the termination assumption: the boards from which some policy could survive forever whatever pieces come. It is empty on every board, so every policy ends with probability 1 and the total-reward value iteration converges without a discount.</p>
+        <p class="note">Value iteration on W(b), the rows still expected from board b before the next piece is drawn (W* when optimal), from W = 0 until the largest change is below 10<sup>−10</sup>. "Endless play" is the check of the termination assumption: the boards from which some policy could survive forever whatever pieces come. It is empty on every board size, so every policy ends with probability 1 and the total-reward value iteration converges without a discount.</p>
       </div>
       <div class="card">
         <h3>Value iteration converges</h3>
@@ -263,7 +263,7 @@ footer { color: var(--muted); font-size: 0.86rem; padding-block: 20px 40px; bord
       <div class="card">
         <h3>Tabular methods stop scaling</h3>
         <div class="chart" id="c-scaling"></div>
-        <p class="note">Exact value of the learned greedy policy as a fraction of the optimum, same budget on every board (mean over seeds). Boards: 6,349 → 91,658 → 1,577,685. The linear methods, which do not need a table, are on the right only for comparison.</p>
+        <p class="note">Exact value of the learned greedy policy as a fraction of the optimum, same budget on every board size (mean over seeds). Boards: 6,349 → 91,658 → 1,577,685. The linear methods, which do not need a table, are on the right only for comparison.</p>
       </div>
       <div class="card wide">
         <div class="cardhead"><h3>Learning curves, tabular methods</h3><div class="seg" id="tab-board"></div></div>
@@ -324,7 +324,7 @@ V(b,p) = the same with piece p in hand
 V(b,p) = max_u [ r(b,p,u) + W(b′) ]
 W(b)   = ½ [ V(b,S) + V(b,Z) ],   W(game over) = 0</div>
         <p>W* and V* are the optimal values, the solution of these equations.</p>
-        <p>Total reward with a termination state: value iteration converges if every policy ends with probability 1. Rather than relying on the theorem that alternating S and Z pieces always lose when the width is twice an odd number, the code checks it on each board: the largest set of boards where some placement always avoids game over and stays in the set is empty.</p>
+        <p>No discount and no fixed horizon: value iteration converges if every policy ends with probability 1 (otherwise a policy that survives forever could clear infinitely many rows). Rather than relying on the theorem that alternating S and Z pieces always lose when the width is twice an odd number, the code checks it on each board size: no board is safe, i.e. lets the player survive forever whatever pieces come. In fact from any board at most 2M − 1 well-chosen pieces (M rows) end the game whatever the player does, so under every policy a game ends within 2M − 1 pieces with probability at least 2<sup>−(2M−1)</sup>.</p>
       </div>
       <div>
         <h3>Methods</h3>
